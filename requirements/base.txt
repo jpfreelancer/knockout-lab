@@ -1,0 +1,2 @@
+# Our package runtime dependencies live here.
+# Keep simulator/backend pins in requirements/genesis.txt.

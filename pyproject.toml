@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "knockout-lab"
+version = "0.0.0"
+description = "SOMA-stack (soma23 + BONES-SEED) ProtoMotions + Genesis training pipeline for Knockout Lab."
+requires-python = ">=3.10,<3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["knockout*", "tools*", "configs*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,6 @@
+# Genesis pin. Keep compatible with third_party/ProtoMotions/requirements_genesis.txt.
+genesis-world==1.0.0
+torch
+onnx
+onnxruntime
+numpy
