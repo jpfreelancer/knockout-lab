@@ -1,0 +1,118 @@
+"""Extensible clip-admission suite: replay + kinematics + poses + (topology).
+Runs cheap -> expensive; a suite is a conjunction (any failed check fails
+admission)."""
+from __future__ import annotations
+
+from enum import Enum
+from pathlib import Path
+
+from knockout.eval.anatomical_limits import GENERIC_HINGE_CEILING_RAD
+from knockout.eval.checks.clip_kinematics import (
+    bone_length_invariant,
+    finite_motion_data,
+    foot_slide_within_bound,
+    load_fidelity_to_reference,
+)
+from knockout.eval.checks.clip_poses import (
+    foot_up_axis_near_vertical,
+    joint_angles_within_generic_ceiling,
+    root_xy_within_foot_stance_hull,
+)
+from knockout.eval.checks.clip_topology import left_right_sides_not_swapped
+from knockout.eval.harness import GenesisEvalSession
+from knockout.eval.result import RUNS_EVAL_ROOT, SuiteResult, write_run
+
+FOOT_BODY_NAMES = ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
+
+
+class SourceTopology(Enum):
+    SOMA_SUBSELECT = "soma_subselect"
+    NON_SOMA_RETARGETED = "non_soma_retargeted"
+
+
+def run_clip_admission(
+    motion_file: str,
+    source_topology: SourceTopology,
+    skip_topology_checks: bool = False,
+    device: str = "cuda",
+    run_root: Path | None = None,
+) -> SuiteResult:
+    if skip_topology_checks and source_topology != SourceTopology.SOMA_SUBSELECT:
+        raise ValueError(
+            "skip_topology_checks is only permitted for a soma_subselect source "
+            "already verified once through the real Genesis pipeline."
+        )
+
+    result = SuiteResult(suite_name="clip_admission")
+    session = GenesisEvalSession(motion_file=motion_file, device=device)
+    session.setup()
+
+    try:
+        result.add(
+            finite_motion_data(session.motion_lib.gts, session.motion_lib.grs, session.motion_lib.dps)
+        )
+        if not result.passed:
+            return result
+
+        kinematic_info = session.kinematic_info
+        # bone_length_invariant reads the RAW clip (motion_lib.gts), not the
+        # Genesis replay: KinematicReplayControl drives the sim from dof_pos
+        # + root state only (ResetState never carries rigid_body_pos --
+        # confirmed against its docstring and reset_envs), so Genesis
+        # recomputes body positions via its own rigid-skeleton FK, which
+        # enforces constant bone length by construction regardless of what
+        # the raw clip says. A retargeting/subselection bug (index mismatch,
+        # dropped/duplicated body) corrupts the raw clip's own gts, which is
+        # exactly what this check exists to catch -- checking the
+        # Genesis-replayed reconstruction instead would silently mask it.
+        result.add(bone_length_invariant(session.motion_lib.gts, kinematic_info.parent_indices))
+
+        replay = session.replay_motion(motion_id=0)
+        foot_body_indices = [kinematic_info.body_names.index(name) for name in FOOT_BODY_NAMES]
+
+        result.add(load_fidelity_to_reference(replay.dof_pos, replay.reference_dof_pos))
+
+        if replay.reference_contacts is not None:
+            result.add(
+                foot_slide_within_bound(replay.rigid_body_pos, replay.reference_contacts, foot_body_indices)
+            )
+            result.add(
+                root_xy_within_foot_stance_hull(
+                    replay.rigid_body_pos, replay.reference_contacts, foot_body_indices
+                )
+            )
+            result.add(
+                foot_up_axis_near_vertical(
+                    replay.rigid_body_rot, replay.reference_contacts, foot_body_indices
+                )
+            )
+
+        result.add(
+            joint_angles_within_generic_ceiling(
+                replay.dof_pos, kinematic_info.dof_names, GENERIC_HINGE_CEILING_RAD
+            )
+        )
+
+        if source_topology == SourceTopology.NON_SOMA_RETARGETED or not skip_topology_checks:
+            result.add(
+                left_right_sides_not_swapped(
+                    replay.rigid_body_pos,
+                    kinematic_info.body_names,
+                    kinematic_info.local_pos,
+                    kinematic_info.parent_indices,
+                )
+            )
+    finally:
+        session.close()
+
+    write_run(
+        result,
+        root=run_root or RUNS_EVAL_ROOT,
+        extra={
+            "motion_file": motion_file,
+            "source_topology": source_topology.value,
+            "admits_kinematically": result.passed,
+            "dynamic_trackability": "unverified",
+        },
+    )
+    return result
