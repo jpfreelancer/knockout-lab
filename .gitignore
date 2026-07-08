@@ -16,3 +16,4 @@ third_party/ProtoMotions/wandb/
 .understand-anything/
 results/
 .claude/settings.json
+*.egg-info/
