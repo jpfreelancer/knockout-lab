@@ -5,10 +5,67 @@ from __future__ import annotations
 
 import contextlib
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
+# Genesis's own OSMesa/EGL offscreen renderer fails on this WSL2 setup unless
+# this is set before any Genesis scene build (CLAUDE.md WSL2 headless-render
+# gotcha). Set once here, at harness import time, so every caller (tests and
+# the tools/eval/ CLIs alike) gets it without needing to remember it.
+os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
+
+import genesis as gs
+import numpy as np
+import torch
+
+from protomotions.components.motion_lib import MotionLib, MotionLibConfig
+from protomotions.components.pose_lib import KinematicInfo
+from protomotions.components.scene_lib import SceneLibConfig
+from protomotions.components.terrains.config import TerrainConfig
+from protomotions.envs.base_env.config import EnvConfig
+from protomotions.envs.base_env.env import BaseEnv
+from protomotions.envs.control.kinematic_replay_control import KinematicReplayControlConfig
+from protomotions.envs.motion_manager.config import MimicMotionManagerConfig
 from protomotions.robot_configs.base import RobotConfig
 from protomotions.robot_configs.factory import robot_config as _build_robot_config
+from protomotions.simulator.base_simulator.simulator_state import RobotState, StateConversion
+from protomotions.simulator.factory import simulator_config as build_simulator_config
+from protomotions.simulator.genesis.simulator import GenesisSimulator
+from protomotions.utils.component_builder import build_all_components
+
+
+def _patch_genesis_contact_buf_return_type() -> None:
+    """GenesisSimulator._get_simulator_bodies_contact_buf (vendored, pristine,
+    third_party/ProtoMotions/protomotions/simulator/genesis/simulator.py)
+    returns a raw torch.Tensor, but its only caller,
+    base_simulator.simulator.get_bodies_contact_buf, unconditionally calls
+    .convert_to_common() on the result -- a method only RobotState has. This
+    is not opt-in: BaseEnv.__init__ -> _initialize_observations ->
+    get_robot_state -> get_binary_body_contacts -> get_bodies_contact_buf
+    triggers it unconditionally, so ANY Genesis BaseEnv construction crashes
+    without this fix (confirmed empirically on this exact code path).
+    Confirmed-correct pattern from a working backend
+    (IsaacGymSimulator._get_simulator_bodies_contact_buf,
+    third_party/ProtoMotions/protomotions/simulator/isaacgym/simulator.py:1252-1259):
+    wrap the raw contact-force tensor in a RobotState with
+    state_conversion=StateConversion.SIMULATOR. Applied here as a runtime
+    monkeypatch -- never as an edit to the vendored file -- and is idempotent."""
+    if getattr(GenesisSimulator, "_contact_buf_return_type_patched", False):
+        return
+
+    original_get_contact_buf = GenesisSimulator._get_simulator_bodies_contact_buf
+
+    def _get_simulator_bodies_contact_buf_as_robot_state(self, env_ids=None):
+        contact_forces = original_get_contact_buf(self, env_ids)
+        return RobotState(
+            rigid_body_contact_forces=contact_forces,
+            state_conversion=StateConversion.SIMULATOR,
+        )
+
+    GenesisSimulator._get_simulator_bodies_contact_buf = (
+        _get_simulator_bodies_contact_buf_as_robot_state
+    )
+    GenesisSimulator._contact_buf_return_type_patched = True
 
 
 @contextlib.contextmanager
@@ -53,3 +110,163 @@ def soma23_robot_config(**updates) -> RobotConfig:
     protomotions_root = Path(protomotions.__file__).resolve().parent.parent
     robot_cfg.asset.asset_root = str(protomotions_root / robot_cfg.asset.asset_root)
     return robot_cfg
+
+
+@dataclass
+class ClipReplay:
+    """A kinematically-replayed clip, one recorded frame per env.step() call."""
+
+    rigid_body_pos: torch.Tensor  # [T, num_bodies, 3], COMMON
+    rigid_body_rot: torch.Tensor  # [T, num_bodies, 4], COMMON xyzw
+    dof_pos: torch.Tensor  # [T, num_dofs], as read back from Genesis
+    reference_dof_pos: torch.Tensor  # [T, num_dofs], MotionLib's commanded reference
+    motion_times: torch.Tensor  # [T]
+    reference_contacts: torch.Tensor | None  # [T, num_bodies] or None
+
+
+class GenesisEvalSession:
+    """Builds a headless Genesis BaseEnv for soma23. Constructor only stores
+    arguments; call setup() to build the sim (no side effects in __init__)."""
+
+    def __init__(self, motion_file: str | None = None, device: str = "cuda", experiment_name: str = "eval"):
+        # GenesisSimulator.__init__ (vendored) unconditionally calls
+        # gs.init(backend=gs.gpu) -- there is no CPU backend for Genesis in
+        # this build, regardless of what device is passed elsewhere. Passing
+        # "cpu" here causes real tensor-device mismatches once physics runs
+        # (confirmed empirically: a CPU-built terrain heightfield indexed by
+        # GPU-resident indices crashes inside terrain_utils.get_heights_jit).
+        self.motion_file = motion_file
+        self.device = device
+        self.experiment_name = experiment_name
+        self.env: BaseEnv | None = None
+        self.kinematic_info: KinematicInfo | None = None
+        self.dof_index: dict[str, int] = {}
+        self.body_index: dict[str, int] = {}
+
+    def setup(self) -> None:
+        _patch_genesis_contact_buf_return_type()
+        robot_cfg = soma23_robot_config()
+        sim_cfg = build_simulator_config(
+            "genesis", robot_cfg, headless=True, num_envs=1, experiment_name=self.experiment_name
+        )
+
+        control_components = {}
+        if self.motion_file is not None:
+            control_components = {"kinematic_replay": KinematicReplayControlConfig()}
+
+        env_cfg = EnvConfig(
+            control_components=control_components,
+            termination_components={},
+            observation_components={},
+            reward_components={},
+            show_terrain_markers=False,
+            # KinematicReplayControl.step() calls motion_manager.get_done_tracks(),
+            # which only MimicMotionManager implements (the base MotionManager
+            # does not) -- confirmed against the vendored checkout. init_start_prob=1.0
+            # forces every reset (and every clip-loop resample) to land exactly
+            # at motion_time=0 -- required for replay_motion()'s frame-index
+            # bookkeeping to stay meaningful.
+            motion_manager=MimicMotionManagerConfig(init_start_prob=1.0),
+        )
+        # GenesisSimulator._add_terrain (vendored, pristine) calls .sum() on
+        # terrain_proportions, but TerrainConfig defaults it to a plain
+        # Python list -- a confirmed upstream bug on the stock flat-terrain
+        # default (terrain.py's own is_flat() correctly uses builtin sum()
+        # instead). Worked around here only, by giving it an array-like
+        # container instead of patching the vendored file; the proportions
+        # values themselves are read from the vendored default, not restated.
+        terrain_cfg = TerrainConfig(terrain_proportions=np.array(TerrainConfig().terrain_proportions))
+        scene_lib_cfg = SceneLibConfig(scene_file=None)
+        motion_lib_cfg = MotionLibConfig(motion_file=self.motion_file)
+
+        components = build_all_components(
+            terrain_config=terrain_cfg,
+            scene_lib_config=scene_lib_cfg,
+            motion_lib_config=motion_lib_cfg,
+            simulator_config=sim_cfg,
+            robot_config=robot_cfg,
+            device=self.device,
+        )
+
+        self.env = BaseEnv(
+            config=env_cfg,
+            robot_config=robot_cfg,
+            device=self.device,
+            terrain=components["terrain"],
+            simulator=components["simulator"],
+            scene_lib=components["scene_lib"],
+            motion_lib=components["motion_lib"],
+        )
+
+        assert isinstance(self.env.simulator, GenesisSimulator), (
+            "GenesisEvalSession requires the Genesis backend, got "
+            f"{type(self.env.simulator).__name__}"
+        )
+
+        self.kinematic_info = robot_cfg.kinematic_info
+        self.dof_index = {name: i for i, name in enumerate(self.kinematic_info.dof_names)}
+        self.body_index = {name: i for i, name in enumerate(self.kinematic_info.body_names)}
+
+        self.env.reset()
+
+    @property
+    def motion_lib(self) -> MotionLib:
+        assert self.env is not None, "call setup() first"
+        return self.env.motion_lib
+
+    def replay_motion(self, motion_id: int = 0) -> ClipReplay:
+        """Steps the env once per motion frame via KinematicReplayControl (the
+        only Genesis-faithful replay path) and reads back Genesis state each step."""
+        assert self.env is not None, "call setup() first"
+        assert self.motion_file is not None, "replay_motion requires a motion_file"
+
+        num_frames = int(
+            self.motion_lib.get_motion_num_frames(torch.tensor([motion_id], device=self.device)).item()
+        )
+        zero_actions = torch.zeros(
+            self.env.num_envs, self.env.robot_config.number_of_actions, device=self.device
+        )
+
+        pos_frames, rot_frames, dof_frames = [], [], []
+        ref_dof_frames, contact_frames, time_frames = [], [], []
+
+        for _ in range(num_frames):
+            self.env.step(zero_actions)
+
+            state: RobotState = self.env.simulator.get_bodies_state()
+            dof_state: RobotState = self.env.simulator.get_dof_state()
+            pos_frames.append(state.rigid_body_pos[0].clone())
+            rot_frames.append(state.rigid_body_rot[0].clone())
+            dof_frames.append(dof_state.dof_pos[0].clone())
+
+            motion_time = self.env.motion_manager.motion_times[0].clone()
+            time_frames.append(motion_time)
+
+            ref_state = self.motion_lib.get_motion_state(
+                torch.tensor([motion_id], device=self.device), motion_time.unsqueeze(0)
+            )
+            ref_dof_frames.append(ref_state.dof_pos[0].clone())
+            if ref_state.rigid_body_contacts is not None:
+                contact_frames.append(ref_state.rigid_body_contacts[0].clone())
+
+        return ClipReplay(
+            rigid_body_pos=torch.stack(pos_frames),
+            rigid_body_rot=torch.stack(rot_frames),
+            dof_pos=torch.stack(dof_frames),
+            reference_dof_pos=torch.stack(ref_dof_frames),
+            motion_times=torch.stack(time_frames),
+            reference_contacts=torch.stack(contact_frames) if contact_frames else None,
+        )
+
+    def close(self) -> None:
+        """GenesisSimulator.close() (vendored, pristine) tears down the scene
+        but never calls gs.destroy(), so Genesis's own module-global
+        _initialized flag stays set -- confirmed empirically: a second
+        GenesisEvalSession.setup() in the same process raises "Genesis
+        already initialized." gs.destroy() is genesis's own documented reset
+        API ("typically the case for unit tests" per its docstring), called
+        here rather than patched into the vendored simulator since it is a
+        session-lifecycle concern of this harness, not a simulator bug."""
+        if self.env is not None:
+            self.env.close()
+        gs.destroy()
