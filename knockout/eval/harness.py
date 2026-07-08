@@ -13,6 +13,13 @@ from pathlib import Path
 # gotcha). Set once here, at harness import time, so every caller (tests and
 # the tools/eval/ CLIs alike) gets it without needing to remember it.
 os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
+# MuJoCo's own offscreen GL context (separate from the PYOPENGL_PLATFORM
+# fix above) defaults to EGL, which also fails on this WSL2 setup, and its
+# backend is locked in at mujoco's own import time -- confirmed empirically:
+# setting this later, e.g. inside render.py, is too late, since
+# protomotions.components.pose_lib (imported below) already imports mujoco
+# at module level. Must be set here, before that import.
+os.environ.setdefault("MUJOCO_GL", "osmesa")
 
 import genesis as gs
 import numpy as np
