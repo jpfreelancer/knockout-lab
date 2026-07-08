@@ -17,7 +17,7 @@ This spike evaluates that whole stack as a candidate **replacement** for Mixamo 
 
 ## 2. What actually ships (verified 2026-07-07)
 
-Inspected in the ProtoMotions clone at `/home/annguyen/src/knockout-lab/third_party/ProtoMotions/` (tag **v3.1**, commit `b93d29c`, 2026-05-27):
+Inspected in the ProtoMotions clone at `/home/annguyen/src/knockout-lab/third_party/ProtoMotions/` (commit `b93d29c`, 2026-05-02 — **not** the `v3.1` tag itself; `v3.1` points to an earlier commit, `494e54d`. `b93d29c` self-reports as package version `3.1` via `setup.py`, which is the likely source of the "tag v3.1" mislabel. Corrected per `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §2; `knockout-lab-v2` has since bumped its own pin further, to `d85bc21`, per that audit's §3):
 
 | Asset | Path (under the ProtoMotions clone) | Verified facts |
 |---|---|---|
@@ -42,7 +42,7 @@ Inspected in the ProtoMotions clone at `/home/annguyen/src/knockout-lab/third_pa
 - **The validity gate runs on Genesis** — never MuJoCo CPU eval or a shape fixture. The spike must **assert which backend ran**. A green replay on the wrong backend is not evidence. (`training-execution-protocols.md` §1.)
 - **Gates eliminate failure; they do not predict success.** A clean kinematic replay proves the clip *sits on the rig*; it does **not** prove a fighting policy is trainable on it. Say so.
 - **SOMA Retargeter / Newton / Warp run offline preprocessing only.** Genesis stays the training/eval backend. Newton is never proposed as a trainer.
-- **Single source of truth:** if `soma23` is adopted, its `KinematicInfo` is extracted from `soma23_humanoid.xml` (joint count/order/limits/geometry), PD gains from its `<actuator>`/joint stiffness — never hand-restated. Quaternion converted exactly once (Genesis xyzw). Never PD-tether the root DOFs.
+- **Single source of truth:** if `soma23` is adopted, its `KinematicInfo` is extracted from `soma23_humanoid.xml` (joint count/order/limits/geometry), PD gains from its `<actuator>`/joint stiffness — never hand-restated. Quaternion converted exactly once (raw Genesis entity is wxyz; ProtoMotions' common API is xyzw, converted once at the env boundary — corrected per `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §1). Never PD-tether the root DOFs.
 - **Name by function; one folder per run** (`runs/`). No gate ids in file/dir names.
 - **Evidence before "done":** every gate verdict cites a file path / probe JSON / render / real backend used.
 
