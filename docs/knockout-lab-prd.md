@@ -4,8 +4,8 @@
 |---|---|
 | **Product** | Knockout Lab (working title) |
 | **Doc owner** | Product (Senior PM) |
-| **Status** | Draft v0.5 (technical stack aligned: ProtoMotions + Genesis, imitation) |
-| **Last updated** | June 2026 |
+| **Status** | Draft v0.6 (technical stack aligned: ProtoMotions + Genesis + SOMA/BONES-SEED, imitation) |
+| **Last updated** | 2026-07-08 |
 
 
 ---
@@ -17,7 +17,7 @@
 The player is a coach, not a button-masher. They shape a fighter's body, stats, skills, and style; the fighter then fights on its own, and the quality of those autonomous fights is the direct, visible payoff of the player's strategic choices.
 
 ### Why this can win
-- **A real moat.** Behaviors emerge from physics-based RL — our own MJCF humanoid trained in Genesis via ProtoMotions (imitation of reference clips; AMP/ASE/MaskedMimic) — not hand-authored animation. Fights look and feel different from every other mobile fighter because no two builds move the same way. This is hard to copy and is the core marketing hook.
+- **A real moat.** Behaviors emerge from physics-based RL — a full-body MJCF humanoid (the `soma23` rig) trained in Genesis via ProtoMotions (imitation of reference clips; AMP/ASE/MaskedMimic) — not hand-authored animation. Fights look and feel different from every other mobile fighter because no two builds move the same way. This is hard to copy and is the core marketing hook.
 - **A coaching fantasy that fits mobile.** Autonomous (auto-battler) combat means deep strategy without twitch input — sessions are short, asynchronous, and commute-friendly.
 - **Built-in content engine.** Self-play generates opponents; new builds generate new fights. Content scales without hand-animating every move.
 
@@ -132,15 +132,14 @@ Variety will **not** emerge for free; pure win-maximizing self-play converges. W
 
 ## 8. Technical architecture — summary
 
-> **⚠ Stale — flagged by `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §11.** This section (and §10, §12, §13 below) still describes the retired Mixamo-aligned MJCF rig and cites a "Training Pipeline Spec" document that does not exist anywhere in `knockout-lab-v2` — a dangling reference left over from the prior project, not carried forward by the SOMA-stack restart. The current, accurate pipeline description is `CLAUDE.md` §"Project" (ProtoMotions + Genesis + the `soma23` rig + BONES-SEED, no retargeting stage) plus `README.md`. Rewriting this PRD's technical sections for the SOMA stack is a product/planning decision outside this audit's scope — flagged here, not fixed, per `CLAUDE.md` rule 4.
-
-*The offline training pipeline (ProtoMotions + Genesis) is specified in the Training Pipeline Spec.*
+*The offline training pipeline (ProtoMotions + Genesis) is specified in `CLAUDE.md` and `README.md`; the SOMA-stack motion-supply front end is validated by `docs/superpowers/specs/2026-07-07-soma-stack-spike-design.md`. A dedicated training-pipeline-phasing spec has not yet been (re)written for the SOMA stack — see the phase table in §10.1 for the current best available breakdown.*
 
 The system has four layers, with no ML running on device:
 
 | Layer | What happens | Technology |
 |---|---|---|
-| **Offline training** | Motion imitation: `Mimic` tracks reference clips (stand, walk); `ASE` builds a frozen latent skill space over ~12–18 combat clips; `MaskedMimic` distills a build/stat-conditioned composition policy | **ProtoMotions** (PPO/AMP/ASE/MaskedMimic) on **Genesis**; our own Mixamo-aligned MJCF rig |
+| **Offline training** | Motion imitation: `Mimic` tracks reference clips (stand, walk); `ASE` builds a frozen latent skill space over curated combat clips; `MaskedMimic` distills a build/stat-conditioned composition policy | **ProtoMotions** (PPO/AMP/ASE/MaskedMimic) on **Genesis**; the `soma23` rig (23-body, 66-DOF humanoid — ships inside the vendored ProtoMotions checkout, not authored in this repo) |
+| **Motion supply** | BONES-SEED mocap clips are topology-matched to `soma23` by construction (both are the SOMA skeleton), so there is no retargeting stage — clips are subselected (77→23 bodies) and coordinate-converted (y-up→z-up) into a ProtoMotions `MotionLib` | ProtoMotions' own `convert_soma23_to_proto.py` |
 | **Fight resolution** | Headless server steps both fighters' exported **ONNX** policies in a physics sim, faster than real-time → fight trajectory | Game server; physics sim + ONNX inference |
 | **Trajectory delivery** | Fight result withheld until final frame; stored for replay and sharing | Server → client stream |
 | **Client playback** | Kinematic rig replay, cinematic camera, skip/2×/replay/share controls | Godot mobile client |
@@ -160,32 +159,30 @@ The system has four layers, with no ML running on device:
 
 ## 10. Scope & phasing
 
-> **⚠ Stale — see the flag at §8.** "Mixamo-aligned ~21-DOF MJCF rig" below is the retired rig; the current rig is `soma23` (23-body, 66-DOF, ships inside the vendored ProtoMotions checkout — see the `soma23` deep-dive doc). The "Training Pipeline Spec" reference is dangling (does not exist in this repo).
-
-*Training pipeline phases, gates, and stop conditions: the Training Pipeline Spec.*
+*Training pipeline phases, gates, and stop conditions: `CLAUDE.md`, `.claude/rules/training-execution-protocols.md` (pre-run gate ladder), and `docs/eval-gates-catalog.md` (eval-gate library). No dedicated phase-by-phase pipeline spec exists yet for the SOMA stack — the table below is the current best available breakdown and should be promoted to its own spec once the SOMA-stack spike (`docs/superpowers/specs/2026-07-07-soma-stack-spike-design.md`) reaches a GO verdict.*
 
 ### 10.1 MVP (prove the core fantasy & retention)
 
 **Product**
 - **One** player fighter (single-fighter model only — stable hidden).
-- **One** fixed body morphology — Mixamo-aligned ~21-DOF MJCF rig; no height/weight variation yet (see pipeline spec §2.1).
+- **One** fixed body morphology — the `soma23` rig (23-body, 66-DOF humanoid); no height/weight variation yet.
 - Stat conditioning with grow-into-cap (**Model B:** offline-trained policy, in-game training increments persistent stat vector). Pipeline dims locked before Phase 4: footwork, balance, speed, stamina (maps to game-facing Str/Sta/Agi).
 - A small, **universal-leaning** skill set; knows-vs-equips with a modest cap.
 - Style bias via **ASE latent unlock + task reward** (not hand-tuned reward weighting).
 - **Campaign** + basic **asynchronous ranked** ladder.
 - Server-sim + kinematic playback (ONNX export → Godot WebSocket); meta-health instrumentation from day one.
 
-**Training pipeline (ProtoMotions + Genesis)** — each phase blocked by spec §5 gates; migration gated on Phase 0:
+**Training pipeline (ProtoMotions + Genesis)** — each phase blocked by the pre-run gate ladder (`.claude/rules/training-execution-protocols.md`); migration gated on Phase 0:
 
 | Phase | Deliverable |
 |---|---|
-| **0 — Spike** | Import MJCF, one trivial clip, `Mimic` on Genesis, ONNX export + render. Fail → don't migrate. |
-| **1 — Foundation** | Rig port (body maps, `control_info`, contacts); retarget pipeline; faithful eval + visual gate. No skill training. |
+| **0 — Spike** | Genesis kinematic replay of a BONES-SEED clip on `soma23`, `Mimic` tracking, ONNX export + render. Fail → don't proceed (tracked live by the SOMA-stack spike's gate ladder). |
+| **1 — Foundation** | Rig port (body maps, `control_info`, contacts) from the shipped `soma23` MJCF — no retargeting stage needed (BONES-SEED shares topology with `soma23` by construction); clip ingestion via `convert_soma23_to_proto.py`; faithful eval + visual gate. No skill training. |
 | **2 — Stand** | `Mimic` idle tracking from perturbed init. |
 | **3 — Walk** | Velocity-conditioned locomotion; steering/path components; no hand-built gait reward. |
-| **4 — Combat** | ASE latent skill space on ~12–18 clips (combat archetypes + hit-reaction clips, spec §2.6.1) + `MaskedMimic` composition. **Stat conditioning designed and randomized from first Phase 4 run** — cannot be retrofitted. |
+| **4 — Combat** | ASE latent skill space on curated combat archetype + hit-reaction clips (target ~12–18) + `MaskedMimic` composition. **Combat clip sourcing is an open risk, not assumed solved:** BONES-SEED's public "Martial Arts" category has only ~20 motions out of 142,220 total (see §12), so curation across adjacent categories, a paid expanded-corpus license, or a Kimodo-SOMA-SEED generative supplement may be needed. **Stat conditioning designed and randomized from first Phase 4 run** — cannot be retrofitted. |
 
-Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not deferrable (spec §8).
+Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not deferrable.
 
 ### 10.2 V1 (depth)
 - Specialist skills + full universal/specialist taxonomy.
@@ -210,7 +207,7 @@ Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not defer
 5. PvP guild/clan systems.
 
 ### 11.2 Training pipeline
-1. Hand-tuned reward weight tuning (abandoned — imitation is the objective; spec §7).
+1. Hand-tuned reward weight tuning (abandoned — imitation is the objective; see `CLAUDE.md` §"Technical non-negotiables").
 2. Newton training backend (beta; watch only — IsaacLab is fallback).
 3. AMASS-scale or AMASS-derived imitation data (commercial hard block).
 4. Stat conditioning as a post-MVP afterthought (Phase 4 first-class requirement).
@@ -221,16 +218,15 @@ Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not defer
 
 ## 12. Risks & mitigations
 
-> **⚠ Stale — see the flag at §8.** The "Motion data / licensing" and "Custom rig / retargeting friction" rows below describe the retired Mixamo pipeline (Adobe Mixamo terms, AMASS contamination). The current licensing risk is **BONES-SEED's** commercial-use eligibility gate (Academic User or Qualifying Startup under $1M revenue, else a paid license — see `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §5 for the full, current terms and the still-open business decision on which tier this project qualifies for); note the license's **§6 carve-out explicitly permits training RL control policies** (as opposed to generative/dataset-reproducing models) on the corpus once that tier question is resolved — good news the prior framing didn't capture (audit §5). Combat-content coverage is thin and now precisely quantified, not just flagged: the published dataset card shows a dedicated "Martial Arts" category of only **20 motions out of 142,220 (~0.014%)** (audit §6, BONES-SEED deep-dive doc §4). The "Genesis↔ProtoMotions integration immaturity" row below is confirmed and reinforced — Genesis is a **community-contributed** simulator implementation (`protomotions/simulator/genesis/`) badged **`Genesis-untested`** upstream, a stronger maturity gap than "Experimental" alone implies (audit §4). The "Training Pipeline Spec" reference is dangling.
-
 | Risk | Severity | Mitigation |
 |---|---|---|
-| **Phase 4 ASE impractical on single GPU** | Critical | Pre-declare cloud-GPU budget + trigger; descope combat if unaffordable (spec §6) |
-| **Stat conditioning retrofit** (progression silently fails) | Critical | Lock stat dims before Phase 4; randomize stats per episode over full range; validate differentiation (spec §2.6) |
-| **Motion data / licensing** (Mixamo RL use, AMASS contamination) | High | Own MJCF rig + commercial-clean clips; confirm Mixamo terms with Adobe before Phase 3; F3 retarget gate; no SMPL/AMASS in shipped model (spec §4.2, §4.7) |
-| **Genesis↔ProtoMotions integration immaturity** | High | Phase 0 spike (S0a/S0b); IsaacLab config fallback if both backends fail (spec §4.4, §6) |
-| **Custom rig / retargeting friction** | Medium | Mixamo-aligned skeleton reduces topology mismatch; F1–F5 foundation gates before skill training (spec §4.3) |
-| **ProtoMotions framework ramp** | Medium | Budget config/ramp time; carry gate-ladder methodology from prior campaign (spec §4.5) |
+| **Phase 4 ASE impractical on single GPU** | Critical | Pre-declare cloud-GPU budget + trigger; descope combat if unaffordable |
+| **Stat conditioning retrofit** (progression silently fails) | Critical | Lock stat dims before Phase 4; randomize stats per episode over full range; validate differentiation |
+| **BONES-SEED commercial-use eligibility** | High | The license permits commercial use only for an Academic User or a Qualifying Startup under $1M annual revenue — otherwise a paid license is required. Confirm which tier this project/company qualifies under before any BONES-SEED-derived asset ships in a commercial build (open business decision, see §13). The license's §6 carve-out explicitly permits training RL control policies (as opposed to generative/dataset-reproducing models) on the corpus once that tier is resolved. No SMPL/AMASS in the shipped model. |
+| **Combat-clip coverage is thin** | High | BONES-SEED's public "Martial Arts" category has only ~20 motions out of 142,220 (~0.014%); some additional combat-adjacent content may exist under "Other"/"Sport". Curate across adjacent categories, evaluate a paid expanded-corpus license, or evaluate Kimodo-SOMA-SEED as a generative supplement before committing to the Phase 4 clip count. |
+| **Genesis↔ProtoMotions integration immaturity** | High | Genesis is a community-contributed ProtoMotions backend, upstream-badged `Genesis-untested` (vs. versioned `IsaacLab`/`IsaacGym` badges) — a real maturity gap, not just "experimental." Validate via the SOMA-stack spike's gate ladder directly on Genesis; IsaacLab is the fallback if Genesis proves unworkable. |
+| **DOF-count / training-cost jump** | Medium | `soma23` is 66 actuated DOF (3-per-joint), a higher-dimensional control problem than a hand-authored low-DOF rig would be. Size `num_envs`/batch accordingly and budget more wall-clock/compute per training phase than a lower-DOF rig would need. |
+| **ProtoMotions framework ramp** | Medium | Budget config/ramp time; carry the gate-ladder methodology from the prior campaign (`.claude/rules/training-execution-protocols.md`) |
 | **Metagame collapse** (one build dominates) | Critical | Intransitive design, league self-play, hard constraints, meta-health KPI as live tripwire |
 | **Onboarding overwhelm** drives casual churn | High | Single-fighter start; progressive disclosure; first watched fight ≤ 3 min |
 | **"Genuinely RL" reads as gimmick** if fights aren't legibly different | Medium | Ensure builds produce *visibly* distinct motion; lean into cartoon aesthetic to make differences readable |
@@ -241,9 +237,7 @@ Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not defer
 
 ## 13. Open questions / decisions needed
 
-> **⚠ Stale — see the flag at §8.** Open question 8 below ("Mixamo license confirmation") is retired; the live equivalent open decision is **which BONES-SEED commercial-use tier this project/company qualifies under** (Academic / Qualifying Startup under $1M revenue / needs a paid license) — see `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §5. This is a business decision, not resolvable by this audit. The "Training Pipeline Spec" reference is dangling.
-
-*Engineering decisions are tracked in the Training Pipeline Spec (§8). The following are product-level decisions.*
+*Engineering decisions are tracked in `CLAUDE.md` and the relevant docs under `docs/superpowers/specs/`. The following are product-level decisions.*
 
 ### Partially resolved (recommendation made, needs final sign-off)
 1. **Skill library mechanism** — Recommendation: ASE latent space on ~12–18 curated clips + `MaskedMimic` composition (replaces DIAYN + naive self-play). Final sign-off before Phase 4.
@@ -254,8 +248,8 @@ Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not defer
 4. **Universal : specialist skill ratio** — set initial split for MVP.
 5. **Skill pool cap (K) and loadout slots (N)** — game-facing values and progression curve.
 6. **Disclosure trigger** for the stable — which engagement signal unlocks it.
-7. **Cloud-GPU budget** for Phase 4 — amount + trigger signal (spec §8).
-8. **Mixamo license confirmation** — terms cover RL training use before Phase 3 clip ingestion (spec §8).
+7. **Cloud-GPU budget** for Phase 4 — amount + trigger signal.
+8. **BONES-SEED commercial-use tier confirmation** — which tier (Academic User / Qualifying Startup under $1M revenue / needs a paid license) this project/company qualifies under, before any BONES-SEED-derived clip ships in a commercial build (see §12 risk). A business decision, not resolvable from the codebase.
 
 ---
 
