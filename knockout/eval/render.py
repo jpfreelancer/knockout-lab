@@ -6,6 +6,7 @@ and the oracle is verified against Genesis by a name-keyed round-trip before
 any frame is trusted."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 # The MUJOCO_GL=osmesa headless-render fix (CLAUDE.md) lives in harness.py,
@@ -24,6 +25,14 @@ from knockout.eval.result import CheckResult
 
 FRONT_CAMERA = {"azimuth": 90.0, "elevation": -10.0, "distance": 3.0}
 SIDE_CAMERA = {"azimuth": 0.0, "elevation": -10.0, "distance": 3.0}
+
+
+def mjcf_path_from_robot_config(robot_config) -> str:
+    """The one place that joins RobotAssetConfig's root/file-name fields into
+    a path for the MuJoCo oracle -- soma23_robot_config() already rewrites
+    asset_root to an absolute path (harness.py), so this is safe regardless
+    of the calling process's cwd."""
+    return os.path.join(robot_config.asset.asset_root, robot_config.asset.asset_file_name)
 
 
 def load_mujoco_oracle(mjcf_path: str) -> tuple[mujoco.MjModel, mujoco.MjData]:

@@ -3,8 +3,27 @@ non-zero exit) on any failed check -- this is a short-lived eval tool, not
 the training hot loop, so there's no warn-once fallback."""
 import argparse
 import sys
+from pathlib import Path
 
+from knockout.eval.harness import ClipReplay, soma23_robot_config
+from knockout.eval.render import load_mujoco_oracle, mjcf_path_from_robot_config, render_front_and_side
 from knockout.eval.suites.clip_admission import SourceTopology, run_clip_admission
+
+
+def _render_admitted_clip(replay: ClipReplay, render_dir: Path) -> dict[str, Path]:
+    """Renders the already-admitted replay via the MuJoCo visual oracle --
+    reuses the ClipReplay run_clip_admission already computed instead of
+    replaying the clip through Genesis a second time."""
+    mjcf_path = mjcf_path_from_robot_config(soma23_robot_config())
+    model, data = load_mujoco_oracle(mjcf_path)
+    return render_front_and_side(
+        model,
+        data,
+        replay.rigid_body_pos[:, 0, :],
+        replay.rigid_body_rot[:, 0, :],
+        replay.dof_pos,
+        out_dir=render_dir,
+    )
 
 
 def main() -> int:
@@ -21,9 +40,15 @@ def main() -> int:
         help="Only permitted for an already-Genesis-verified soma_subselect source.",
     )
     parser.add_argument("--device", default="cuda")
+    parser.add_argument(
+        "--render-dir",
+        type=Path,
+        default=None,
+        help="If set and the clip admits, render front+side MP4s of the replay here.",
+    )
     args = parser.parse_args()
 
-    result = run_clip_admission(
+    result, replay = run_clip_admission(
         motion_file=args.motion_file,
         source_topology=SourceTopology(args.source_topology),
         skip_topology_checks=args.skip_topology_checks,
@@ -39,6 +64,13 @@ def main() -> int:
         return 1
 
     print("clip_admission: PASSED")
+
+    if args.render_dir is not None:
+        assert replay is not None, "a passing suite always replays the clip"
+        outputs = _render_admitted_clip(replay, args.render_dir)
+        for camera_name, path in outputs.items():
+            print(f"rendered {camera_name}: {path}")
+
     return 0
 
 

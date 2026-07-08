@@ -19,7 +19,7 @@ from knockout.eval.checks.clip_poses import (
     root_xy_within_foot_stance_hull,
 )
 from knockout.eval.checks.clip_topology import left_right_sides_not_swapped
-from knockout.eval.harness import GenesisEvalSession
+from knockout.eval.harness import ClipReplay, GenesisEvalSession
 from knockout.eval.result import RUNS_EVAL_ROOT, SuiteResult, write_run
 
 FOOT_BODY_NAMES = ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
@@ -36,7 +36,11 @@ def run_clip_admission(
     skip_topology_checks: bool = False,
     device: str = "cuda",
     run_root: Path | None = None,
-) -> SuiteResult:
+) -> tuple[SuiteResult, ClipReplay | None]:
+    """Returns the suite result alongside the Genesis-replayed ClipReplay (or
+    None if a check failed before replay ran, e.g. finite_motion_data) --
+    letting a caller (e.g. tools/eval/admit_clips.py's --render-dir) render
+    the pose it just admitted without paying for a second Genesis pass."""
     if skip_topology_checks and source_topology != SourceTopology.SOMA_SUBSELECT:
         raise ValueError(
             "skip_topology_checks is only permitted for a soma_subselect source "
@@ -44,6 +48,7 @@ def run_clip_admission(
         )
 
     result = SuiteResult(suite_name="clip_admission")
+    replay: ClipReplay | None = None
     session = GenesisEvalSession(motion_file=motion_file, device=device)
     session.setup()
 
@@ -52,7 +57,7 @@ def run_clip_admission(
             finite_motion_data(session.motion_lib.gts, session.motion_lib.grs, session.motion_lib.dps)
         )
         if not result.passed:
-            return result
+            return result, replay
 
         kinematic_info = session.kinematic_info
         # bone_length_invariant reads the RAW clip (motion_lib.gts), not the
@@ -115,4 +120,4 @@ def run_clip_admission(
             "dynamic_trackability": "unverified",
         },
     )
-    return result
+    return result, replay

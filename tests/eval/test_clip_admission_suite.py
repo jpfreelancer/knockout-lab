@@ -10,7 +10,7 @@ from tests.eval.conftest import make_soma23_standing_motion_pt
 def test_standing_pose_clip_admits_cleanly(tmp_path):
     motion_file = make_soma23_standing_motion_pt(tmp_path)
 
-    result = run_clip_admission(
+    result, replay = run_clip_admission(
         motion_file=motion_file,
         source_topology=SourceTopology.SOMA_SUBSELECT,
         skip_topology_checks=False,
@@ -18,6 +18,7 @@ def test_standing_pose_clip_admits_cleanly(tmp_path):
     )
 
     assert result.passed, [c for c in result.checks if not c.passed]
+    assert replay is not None
 
 
 def test_stretched_limb_clip_fails_bone_length_check(tmp_path):
@@ -39,7 +40,7 @@ def test_stretched_limb_clip_fails_bone_length_check(tmp_path):
     corrupted_path = str(tmp_path / "stretched.pt")
     motion_lib.save_to_file(corrupted_path)
 
-    result = run_clip_admission(
+    result, _replay = run_clip_admission(
         motion_file=corrupted_path,
         source_topology=SourceTopology.SOMA_SUBSELECT,
         skip_topology_checks=False,
