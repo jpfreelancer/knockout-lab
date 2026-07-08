@@ -5,6 +5,7 @@ motion/processed/*.pt
 !motion/processed/.gitkeep
 .venv/
 .venv_wsl/
+.worktrees/
 __pycache__/
 *.pyc
 *.onnx
