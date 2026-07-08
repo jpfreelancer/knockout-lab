@@ -30,7 +30,7 @@ ProtoMotions owns the env, training loop, and simulator abstraction. These rules
 
 **`resolved_configs.pt` is the source of truth; resume ignores `--overrides`.** A value typed on the CLI may not be what loaded. Confirm the resolved pickle, not the experiment file, when verifying a knob.
 
-**Actor/critic obs routing is per-network `in_keys`** (ProtoMotions @ `b93d29c`: `actor:`/`critic:` model blocks each list their obs keys — NOT an `obs_groups` dict; that is rsl-rl terminology). The proven Mimic reference is **symmetric** (actor == critic in_keys). For asymmetry, add privileged reference obs (ref pose/vel/root state) to the critic's `in_keys` only; the actor sees the deployable set. ONNX exports the actor only.
+**Actor/critic obs routing is per-network `in_keys`** (ProtoMotions @ `d85bc21`: `actor:`/`critic:` model blocks each list their obs keys — NOT an `obs_groups` dict; that is rsl-rl terminology). The proven Mimic reference is **symmetric** (actor == critic in_keys). For asymmetry, add privileged reference obs (ref pose/vel/root state) to the critic's `in_keys` only; the actor sees the deployable set. ONNX exports the actor only.
 
 **Use the framework normalizer, not a hand-rolled one.** A hand-rolled normalizer without an ε floor divides by ~0 on constant / zero-padded dims and explodes value loss. Use the built-in `(x − mean) / (std + ε)`, updated outside `inference_mode`.
 

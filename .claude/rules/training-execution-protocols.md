@@ -26,7 +26,7 @@ Probe suite (Stage 1; run via ProtoMotions harness; failed probe = hard block; <
 | 7 | Default-pose render (front+side) | plausible standing humanoid |
 | 8 | Foot collision geometry | capsule/flat contact, no penetration |
 | 9 | **Clip validity** | each clip kinematically replayed on rig: visually sane (no foot-slide/penetration, limb lengths) + pose-error bound. Fail → clip not admitted |
-| 10 | **Obs faithfulness** | forced-tilt projected-gravity correct, joint-pos channel matches MJCF order, contact non-zero post-reset, quaternion converted once (Genesis xyzw) |
+| 10 | **Obs faithfulness** | forced-tilt projected-gravity correct, joint-pos channel matches MJCF order, contact non-zero post-reset, quaternion converted once (Genesis entity is wxyz; ProtoMotions' common API is xyzw) |
 | 11 | **Config-wired** | the changed knob is present in `resolved_configs.pt` (resume ignores `--overrides`) |
 
 **Assertion discipline:** each check maps to a real past bug, checks **wiring not values** where possible (an off-distribution early policy must not trip it), and **asserts it ran on the real training backend** (Genesis/IsaacLab) — never the MuJoCo CPU eval backend or a shape fixture (a gate on fake physics certifies against fake physics). Hard-crash in short-lived eval/diag tools; warn-once + flag in the training hot loop (never kill a long run). Validate the validator: write the corrupt-input test first (must fail loud), then the valid case passes.

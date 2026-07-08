@@ -10,7 +10,7 @@ This repository is a **clean restart** of the training-pipeline codebase to adop
 
 | Layer | Technology | Notes |
 |---|---|---|
-| Training / eval framework | **ProtoMotions**, pinned `b93d29c` | Pristine upstream, vendored at `third_party/ProtoMotions/` (gitignored) — zero in-place edits; all extensions wired through `_target_` / `MdpComponent` / a documented runtime shim in `knockout/protomotions_ext/`. |
+| Training / eval framework | **ProtoMotions**, pinned `d85bc21` | Pristine upstream, vendored at `third_party/ProtoMotions/` (gitignored) — zero in-place edits; all extensions wired through `_target_` / `MdpComponent` / a documented runtime shim in `knockout/protomotions_ext/`. Bumped from the original `b93d29c` pin — see `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §3 for why. |
 | Physics simulator (training + eval) | **Genesis** `genesis-world==1.0.0`, `torch==2.5.0` | The only backend gates run against. |
 | FK oracle (kinematics only) | **MuJoCo** `mujoco>=3.0` | Never a stand-in for the training backend. |
 | Rig | `soma23` (23-body reduction of the SOMA canonical humanoid) | Ships **inside** the vendored ProtoMotions checkout — not authored in this repo. |
@@ -67,7 +67,7 @@ third_party/                     Vendored ProtoMotions (gitignored, pinned commi
 ```bash
 # 1. Clone ProtoMotions at the pinned commit into third_party/ (see CLAUDE.md for the exact pin)
 git clone https://github.com/NVlabs/ProtoMotions third_party/ProtoMotions
-git -C third_party/ProtoMotions checkout b93d29c
+git -C third_party/ProtoMotions checkout d85bc21
 
 # 2. Environment (WSL2/Ubuntu)
 python -m venv .venv_wsl && source .venv_wsl/bin/activate
@@ -83,7 +83,9 @@ pip install -e .
 pip install -r requirements/dev.txt
 ```
 
-Headless render on WSL2: `export PYOPENGL_PLATFORM=osmesa` before any Genesis scene build (`MUJOCO_GL=osmesa` for MuJoCo offscreen — EGL fails on this WSL2 setup).
+Headless render on WSL2: `export PYOPENGL_PLATFORM=osmesa` before any Genesis scene build (`MUJOCO_GL=osmesa` for MuJoCo offscreen — EGL fails on this WSL2 setup). Genesis's own OSMesa offscreen camera render still fails on WSL2 even with this set (a known contingency — fall back to the MuJoCo visual oracle for rendering only; physics is unaffected).
+
+GPU backend on WSL2: `gs.init(backend=gs.gpu)` fails with `libcuda.so lib not found` unless `export LD_LIBRARY_PATH=/usr/lib/wsl/lib:$LD_LIBRARY_PATH` is set (WSL2 ships `libcuda.so`/`libcuda.so.1` as separate files with no unversioned `ldconfig` entry). No `sudo` needed; persist this in `.venv_wsl/bin/activate`.
 
 ## Current status
 
