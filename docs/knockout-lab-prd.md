@@ -132,6 +132,8 @@ Variety will **not** emerge for free; pure win-maximizing self-play converges. W
 
 ## 8. Technical architecture — summary
 
+> **⚠ Stale — flagged by `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §11.** This section (and §10, §12, §13 below) still describes the retired Mixamo-aligned MJCF rig and cites a "Training Pipeline Spec" document that does not exist anywhere in `knockout-lab-v2` — a dangling reference left over from the prior project, not carried forward by the SOMA-stack restart. The current, accurate pipeline description is `CLAUDE.md` §"Project" (ProtoMotions + Genesis + the `soma23` rig + BONES-SEED, no retargeting stage) plus `README.md`. Rewriting this PRD's technical sections for the SOMA stack is a product/planning decision outside this audit's scope — flagged here, not fixed, per `CLAUDE.md` rule 4.
+
 *The offline training pipeline (ProtoMotions + Genesis) is specified in the Training Pipeline Spec.*
 
 The system has four layers, with no ML running on device:
@@ -157,6 +159,8 @@ The system has four layers, with no ML running on device:
 ---
 
 ## 10. Scope & phasing
+
+> **⚠ Stale — see the flag at §8.** "Mixamo-aligned ~21-DOF MJCF rig" below is the retired rig; the current rig is `soma23` (23-body, 66-DOF, ships inside the vendored ProtoMotions checkout — see the `soma23` deep-dive doc). The "Training Pipeline Spec" reference is dangling (does not exist in this repo).
 
 *Training pipeline phases, gates, and stop conditions: the Training Pipeline Spec.*
 
@@ -217,7 +221,7 @@ Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not defer
 
 ## 12. Risks & mitigations
 
-*Technical risks (compute, motion data, rig fidelity, framework integration, licensing) and stop conditions are tracked in the Training Pipeline Spec (§4, §6).*
+> **⚠ Stale — see the flag at §8.** The "Motion data / licensing" and "Custom rig / retargeting friction" rows below describe the retired Mixamo pipeline (Adobe Mixamo terms, AMASS contamination). The current licensing risk is **BONES-SEED's** commercial-use eligibility gate (Academic User or Qualifying Startup under $1M revenue, else a paid license — see `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §5 for the full, current terms and the still-open business decision on which tier this project qualifies for); note the license's **§6 carve-out explicitly permits training RL control policies** (as opposed to generative/dataset-reproducing models) on the corpus once that tier question is resolved — good news the prior framing didn't capture (audit §5). Combat-content coverage is thin and now precisely quantified, not just flagged: the published dataset card shows a dedicated "Martial Arts" category of only **20 motions out of 142,220 (~0.014%)** (audit §6, BONES-SEED deep-dive doc §4). The "Genesis↔ProtoMotions integration immaturity" row below is confirmed and reinforced — Genesis is a **community-contributed** simulator implementation (`protomotions/simulator/genesis/`) badged **`Genesis-untested`** upstream, a stronger maturity gap than "Experimental" alone implies (audit §4). The "Training Pipeline Spec" reference is dangling.
 
 | Risk | Severity | Mitigation |
 |---|---|---|
@@ -236,6 +240,8 @@ Combat in MVP ⇒ stat conditioning and hit-reaction clips are in MVP, not defer
 ---
 
 ## 13. Open questions / decisions needed
+
+> **⚠ Stale — see the flag at §8.** Open question 8 below ("Mixamo license confirmation") is retired; the live equivalent open decision is **which BONES-SEED commercial-use tier this project/company qualifies under** (Academic / Qualifying Startup under $1M revenue / needs a paid license) — see `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md` §5. This is a business decision, not resolvable by this audit. The "Training Pipeline Spec" reference is dangling.
 
 *Engineering decisions are tracked in the Training Pipeline Spec (§8). The following are product-level decisions.*
 
