@@ -6,6 +6,11 @@ BODY_NAMES = [
     "Hips", "LeftShoulder", "RightShoulder", "LeftHand", "RightHand",
     "LeftLeg", "RightLeg", "LeftFoot", "RightFoot",
 ]
+# All pairs hang directly off Hips (index 0) -- real KinematicInfo.local_pos
+# is parent-relative, so this keeps the synthetic fixture's per-body offset
+# equal to its true world-frame bind offset (a one-level chain), matching
+# what _global_bind_pose_offsets reconstructs for a deeper real rig chain.
+PARENT_INDICES = [-1, 0, 0, 0, 0, 0, 0, 0, 0]
 
 
 def _bind_local_pos() -> torch.Tensor:
@@ -33,7 +38,7 @@ def test_left_right_sides_not_swapped_passes_when_consistent():
     pos[:, 7, 0] = 0.1
     pos[:, 8, 0] = -0.1
 
-    result = left_right_sides_not_swapped(pos, BODY_NAMES, _bind_local_pos())
+    result = left_right_sides_not_swapped(pos, BODY_NAMES, _bind_local_pos(), PARENT_INDICES)
 
     assert result.passed
 
@@ -49,7 +54,7 @@ def test_left_right_sides_not_swapped_fails_when_hands_are_mirrored():
     pos[:, 7, 0] = 0.1
     pos[:, 8, 0] = -0.1
 
-    result = left_right_sides_not_swapped(pos, BODY_NAMES, _bind_local_pos())
+    result = left_right_sides_not_swapped(pos, BODY_NAMES, _bind_local_pos(), PARENT_INDICES)
 
     assert not result.passed
     assert "LeftHand/RightHand" in result.evidence["mismatched_pairs"]
