@@ -7,11 +7,13 @@ from enum import Enum
 from pathlib import Path
 
 from knockout.eval.anatomical_limits import GENERIC_HINGE_CEILING_RAD
+from knockout.eval.body_geometry import body_bounding_radii, self_collision_exclusion_pairs
 from knockout.eval.checks.clip_kinematics import (
     bone_length_invariant,
     finite_motion_data,
     foot_slide_within_bound,
     load_fidelity_to_reference,
+    self_penetration_within_bound,
 )
 from knockout.eval.checks.clip_poses import (
     foot_up_axis_near_vertical,
@@ -19,7 +21,7 @@ from knockout.eval.checks.clip_poses import (
     root_xy_within_foot_stance_hull,
 )
 from knockout.eval.checks.clip_topology import left_right_sides_not_swapped
-from knockout.eval.harness import ClipReplay, GenesisEvalSession
+from knockout.eval.harness import ClipReplay, GenesisEvalSession, mjcf_path_from_robot_config
 from knockout.eval.result import RUNS_EVAL_ROOT, SuiteResult, write_run
 
 FOOT_BODY_NAMES = ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
@@ -72,8 +74,22 @@ def run_clip_admission(
         # Genesis-replayed reconstruction instead would silently mask it.
         result.add(bone_length_invariant(session.motion_lib.gts, kinematic_info.parent_indices))
 
+        mjcf_path = mjcf_path_from_robot_config(session.env.robot_config)
+        body_radii = body_bounding_radii(mjcf_path)
+        mjcf_exclude_pairs = self_collision_exclusion_pairs(mjcf_path)
+
         replay = session.replay_motion(motion_id=0)
         foot_body_indices = [kinematic_info.body_names.index(name) for name in FOOT_BODY_NAMES]
+
+        result.add(
+            self_penetration_within_bound(
+                replay.rigid_body_pos,
+                kinematic_info.body_names,
+                kinematic_info.parent_indices,
+                body_radii,
+                mjcf_exclude_pairs,
+            )
+        )
 
         result.add(load_fidelity_to_reference(replay.dof_pos, replay.reference_dof_pos))
 
