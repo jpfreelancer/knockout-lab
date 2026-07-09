@@ -41,6 +41,12 @@ def main() -> int:
     )
     parser.add_argument("--device", default="cuda")
     parser.add_argument(
+        "--run-root",
+        type=Path,
+        default=None,
+        help="Directory the suite's result.json is written under (default: runs/eval/).",
+    )
+    parser.add_argument(
         "--render-dir",
         type=Path,
         default=None,
@@ -53,6 +59,7 @@ def main() -> int:
         source_topology=SourceTopology(args.source_topology),
         skip_topology_checks=args.skip_topology_checks,
         device=args.device,
+        run_root=args.run_root,
     )
 
     for check in result.checks:
