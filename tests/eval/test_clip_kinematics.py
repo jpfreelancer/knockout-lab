@@ -87,3 +87,77 @@ def test_load_fidelity_to_reference_fails_outside_tolerance():
     reference[1, 0] = 0.5
 
     assert not load_fidelity_to_reference(replayed, reference, tol=1e-2).passed
+
+
+def test_self_penetration_passes_for_well_separated_bodies():
+    from knockout.eval.checks.clip_kinematics import self_penetration_within_bound
+
+    # 3 bodies, 2 frames. Body 0 and 2 are non-adjacent and far apart (1m);
+    # body 0-1 is a parent-child pair placed intentionally close (must be
+    # excluded, not flagged).
+    rigid_body_pos = torch.tensor(
+        [
+            [[0.0, 0.0, 0.0], [0.02, 0.0, 0.0], [1.0, 0.0, 0.0]],
+            [[0.0, 0.0, 0.0], [0.02, 0.0, 0.0], [1.0, 0.0, 0.0]],
+        ]
+    )
+    body_names = ["Root", "Child", "Far"]
+    parent_indices = [-1, 0, -1]
+    body_radii = {"Root": 0.08, "Child": 0.05, "Far": 0.08}
+
+    result = self_penetration_within_bound(
+        rigid_body_pos, body_names, parent_indices, body_radii, mjcf_exclude_pairs=set()
+    )
+
+    assert result.passed, result.evidence
+
+
+def test_self_penetration_flags_overlapping_non_adjacent_bodies():
+    from knockout.eval.checks.clip_kinematics import self_penetration_within_bound
+
+    # Body 0 ("Root") and body 2 ("Far") are NOT parent-child and NOT in the
+    # exclude set, but their centers are 0.05m apart while their radii sum to
+    # 0.16m (0.08 + 0.08) -- a clear penetration.
+    rigid_body_pos = torch.tensor(
+        [
+            [[0.0, 0.0, 0.0], [0.02, 0.0, 0.0], [0.05, 0.0, 0.0]],
+        ]
+    )
+    body_names = ["Root", "Child", "Far"]
+    parent_indices = [-1, 0, -1]
+    body_radii = {"Root": 0.08, "Child": 0.05, "Far": 0.08}
+
+    result = self_penetration_within_bound(
+        rigid_body_pos, body_names, parent_indices, body_radii, mjcf_exclude_pairs=set()
+    )
+
+    assert not result.passed
+    assert ("Root", "Far") in result.evidence["offending_pairs"] or (
+        "Far",
+        "Root",
+    ) in result.evidence["offending_pairs"]
+
+
+def test_self_penetration_respects_mjcf_exclude_pairs():
+    from knockout.eval.checks.clip_kinematics import self_penetration_within_bound
+
+    # Same Root-Far overlap as above, but ("Root", "Far") is declared excluded --
+    # must not be flagged. Child is placed far away so only Root-Far overlaps.
+    rigid_body_pos = torch.tensor(
+        [
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.05, 0.0, 0.0]],
+        ]
+    )
+    body_names = ["Root", "Child", "Far"]
+    parent_indices = [-1, 0, -1]
+    body_radii = {"Root": 0.08, "Child": 0.05, "Far": 0.08}
+
+    result = self_penetration_within_bound(
+        rigid_body_pos,
+        body_names,
+        parent_indices,
+        body_radii,
+        mjcf_exclude_pairs={frozenset(("Root", "Far"))},
+    )
+
+    assert result.passed

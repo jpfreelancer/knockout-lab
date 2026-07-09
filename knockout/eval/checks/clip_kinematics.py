@@ -111,3 +111,63 @@ def load_fidelity_to_reference(
         evidence={"max_error_rad": max_error, "mean_error_rad": error.mean().item()},
         threshold={"tol_rad": tol},
     )
+
+
+def self_penetration_within_bound(
+    rigid_body_pos: torch.Tensor,
+    body_names: list[str],
+    parent_indices: list[int],
+    body_radii: dict[str, float],
+    mjcf_exclude_pairs: set[frozenset[str]],
+    margin_factor: float = 0.8,
+) -> CheckResult:
+    """Flags any non-adjacent body pair whose centers come closer than
+    margin_factor * (radius_i + radius_j) in any frame. Parent-child pairs,
+    sibling pairs under the same parent (branching joints where coarse
+    bounding spheres overlap even when capsule geoms do not), and the MJCF's
+    own explicit <contact><exclude> pairs are never flagged -- those overlaps
+    are expected at the rest pose, not a conversion/retargeting defect. margin_factor < 1.0 accounts for this
+    check's coarse bounding-sphere approximation of true capsule/box
+    geometry (a conservative overestimate of penetration depth, not an exact
+    mesh test) -- see body_geometry.py."""
+    num_bodies = len(body_names)
+    excluded: set[frozenset[str]] = set(mjcf_exclude_pairs)
+    for child_idx, parent_idx in enumerate(parent_indices):
+        if parent_idx != -1:
+            excluded.add(frozenset((body_names[child_idx], body_names[parent_idx])))
+
+    children_by_parent: dict[int, list[str]] = {}
+    for child_idx, parent_idx in enumerate(parent_indices):
+        if parent_idx != -1:
+            children_by_parent.setdefault(parent_idx, []).append(body_names[child_idx])
+    for siblings in children_by_parent.values():
+        for i in range(len(siblings)):
+            for j in range(i + 1, len(siblings)):
+                excluded.add(frozenset((siblings[i], siblings[j])))
+
+    min_clearance = float("inf")
+    offending_pairs: list[tuple[str, str]] = []
+
+    for i in range(num_bodies):
+        for j in range(i + 1, num_bodies):
+            name_i, name_j = body_names[i], body_names[j]
+            if frozenset((name_i, name_j)) in excluded:
+                continue
+            if name_i not in body_radii or name_j not in body_radii:
+                continue
+
+            distance = (rigid_body_pos[:, i, :] - rigid_body_pos[:, j, :]).norm(dim=-1)
+            bound = margin_factor * (body_radii[name_i] + body_radii[name_j])
+            clearance = (distance - bound).min().item()
+            min_clearance = min(min_clearance, clearance)
+
+            if clearance < 0.0:
+                offending_pairs.append((name_i, name_j))
+
+    return CheckResult(
+        name="self_penetration_within_bound",
+        passed=len(offending_pairs) == 0,
+        backend="none",
+        evidence={"offending_pairs": offending_pairs, "min_clearance_m": min_clearance},
+        threshold={"margin_factor": margin_factor},
+    )
