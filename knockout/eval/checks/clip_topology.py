@@ -39,22 +39,54 @@ def _global_bind_pose_offsets(local_pos: torch.Tensor, parent_indices: list[int]
     return global_offsets
 
 
+def _extract_yaw(root_rot_xyzw: torch.Tensor) -> torch.Tensor:
+    """Yaw (rotation about world Z) from an xyzw quaternion, via the
+    standard closed-form quaternion-to-yaw formula -- independent of any
+    per-body hinge decomposition. Only yaw is removed, not the full 3D
+    orientation: "heading-relative" here means the character's facing
+    direction, and this check's bind-pose comparison already assumes
+    near-zero sustained pitch/roll (upright locomotion)."""
+    x, y, z, w = root_rot_xyzw.unbind(-1)
+    return torch.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def _heading_relative_xy(
+    body_pos_xy: torch.Tensor, root_pos_xy: torch.Tensor, yaw: torch.Tensor
+) -> torch.Tensor:
+    """Rotates a body's world-XY offset from the root into the root's own
+    facing frame by undoing yaw -- training-pipeline-design.md Sec 5.1
+    bucket 1's fix: a yawed/walking character's left-right separation
+    rotates into a different world axis every frame; comparing in this
+    frame instead makes the comparison invariant to which way the
+    character happens to be facing."""
+    relative = body_pos_xy - root_pos_xy
+    cos_yaw, sin_yaw = torch.cos(-yaw), torch.sin(-yaw)
+    x = relative[..., 0] * cos_yaw - relative[..., 1] * sin_yaw
+    y = relative[..., 0] * sin_yaw + relative[..., 1] * cos_yaw
+    return torch.stack([x, y], dim=-1)
+
+
 def left_right_sides_not_swapped(
     rigid_body_pos: torch.Tensor,
+    root_rot: torch.Tensor,
     body_names: list[str],
     local_pos: torch.Tensor,
     parent_indices: list[int],
+    root_body_index: int = 0,
     lateral_axis: int = 0,
 ) -> CheckResult:
     """Detects systematic left/right mirroring (the cross-skeleton retarget
     failure class). For each named pair, the bind-pose lateral-offset sign
-    (reconstructed world-frame, see _global_bind_pose_offsets) must match the
-    time-averaged world-frame lateral-offset sign. A momentary crossing (real
-    motion, e.g. a cross-body punch) doesn't flip a time-average; a
-    systematic swap does. Limitation: compares world-frame axes directly, so
-    a clip with a large sustained yaw reduces sensitivity -- acceptable as a
-    first coarse admission filter."""
+    (reconstructed world-frame, see _global_bind_pose_offsets) must match
+    the time-averaged HEADING-RELATIVE lateral-offset sign (root yaw
+    removed, see _heading_relative_xy) -- comparing in a fixed world frame
+    is blind to a yawed/walking character, whose separation rotates into a
+    different world axis every frame. A momentary crossing (real motion,
+    e.g. a cross-body punch) doesn't flip a time-average; a systematic
+    swap does."""
     global_bind_pos = _global_bind_pose_offsets(local_pos, parent_indices)
+    yaw = _extract_yaw(root_rot)
+    root_pos_xy = rigid_body_pos[:, root_body_index, :2]
     mismatches: list[str] = []
 
     for left_name, right_name in LEFT_RIGHT_BODY_PAIRS:
@@ -65,8 +97,10 @@ def left_right_sides_not_swapped(
         bind_right = global_bind_pos[right_idx, lateral_axis].item()
         expected_left_greater = bind_left > bind_right
 
-        observed_left = rigid_body_pos[:, left_idx, lateral_axis].mean().item()
-        observed_right = rigid_body_pos[:, right_idx, lateral_axis].mean().item()
+        left_heading_relative = _heading_relative_xy(rigid_body_pos[:, left_idx, :2], root_pos_xy, yaw)
+        right_heading_relative = _heading_relative_xy(rigid_body_pos[:, right_idx, :2], root_pos_xy, yaw)
+        observed_left = left_heading_relative[:, lateral_axis].mean().item()
+        observed_right = right_heading_relative[:, lateral_axis].mean().item()
         observed_left_greater = observed_left > observed_right
 
         if expected_left_greater != observed_left_greater:

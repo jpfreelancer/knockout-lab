@@ -118,6 +118,7 @@ def run_clip_admission(
             result.add(
                 left_right_sides_not_swapped(
                     replay.rigid_body_pos,
+                    replay.rigid_body_rot[:, 0, :],
                     kinematic_info.body_names,
                     kinematic_info.local_pos,
                     kinematic_info.parent_indices,
