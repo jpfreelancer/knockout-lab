@@ -39,11 +39,16 @@ def run_clip_admission(
     skip_topology_checks: bool = False,
     device: str = "cuda",
     run_root: Path | None = None,
+    motion_id: int = 0,
 ) -> tuple[SuiteResult, ClipReplay | None]:
     """Returns the suite result alongside the Genesis-replayed ClipReplay (or
     None if a check failed before replay ran, e.g. finite_motion_data) --
     letting a caller (e.g. tools/eval/admit_clips.py's --render-dir) render
-    the pose it just admitted without paying for a second Genesis pass."""
+    the pose it just admitted without paying for a second Genesis pass.
+    motion_id selects which motion to validate out of a possibly
+    multi-motion library file (e.g. the shipped BONES-SEED mini corpus
+    packs 61 motions into one .pt) -- defaults to 0 for the common
+    single-motion-per-file case (one clip = one converter output)."""
     if skip_topology_checks and source_topology != SourceTopology.SOMA_SUBSELECT:
         raise ValueError(
             "skip_topology_checks is only permitted for a soma_subselect source "
@@ -56,8 +61,16 @@ def run_clip_admission(
     session.setup()
 
     try:
+        start = int(session.motion_lib.length_starts[motion_id].item())
+        num_frames = int(session.motion_lib.motion_num_frames[motion_id].item())
+        end = start + num_frames
+
         result.add(
-            finite_motion_data(session.motion_lib.gts, session.motion_lib.grs, session.motion_lib.dps)
+            finite_motion_data(
+                session.motion_lib.gts[start:end],
+                session.motion_lib.grs[start:end],
+                session.motion_lib.dps[start:end],
+            )
         )
         if not result.passed:
             return result, replay
@@ -73,13 +86,15 @@ def run_clip_admission(
         # dropped/duplicated body) corrupts the raw clip's own gts, which is
         # exactly what this check exists to catch -- checking the
         # Genesis-replayed reconstruction instead would silently mask it.
-        result.add(bone_length_invariant(session.motion_lib.gts, kinematic_info.parent_indices))
+        result.add(
+            bone_length_invariant(session.motion_lib.gts[start:end], kinematic_info.parent_indices)
+        )
 
         mjcf_path = mjcf_path_from_robot_config(session.env.robot_config)
         body_radii = body_bounding_radii(mjcf_path)
         mjcf_exclude_pairs = self_collision_exclusion_pairs(mjcf_path)
 
-        replay = session.replay_motion(motion_id=0)
+        replay = session.replay_motion(motion_id=motion_id)
         foot_body_indices = [kinematic_info.body_names.index(name) for name in FOOT_BODY_NAMES]
 
         result.add(
@@ -134,6 +149,7 @@ def run_clip_admission(
         root=run_root or RUNS_EVAL_ROOT,
         extra={
             "motion_file": motion_file,
+            "motion_id": motion_id,
             "source_topology": source_topology.value,
             "admits_kinematically": result.passed,
             "dynamic_trackability": "unverified",

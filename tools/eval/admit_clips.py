@@ -40,6 +40,7 @@ def main() -> int:
         help="Only permitted for an already-Genesis-verified soma_subselect source.",
     )
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--motion-index", type=int, default=0, help="Motion index within the file to admit.")
     parser.add_argument(
         "--run-root",
         type=Path,
@@ -60,6 +61,7 @@ def main() -> int:
         skip_topology_checks=args.skip_topology_checks,
         device=args.device,
         run_root=args.run_root,
+        motion_id=args.motion_index,
     )
 
     for check in result.checks:

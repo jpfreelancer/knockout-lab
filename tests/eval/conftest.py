@@ -43,3 +43,48 @@ def make_soma23_standing_motion_pt(tmp_path, num_frames: int = 5, fps: float = 3
     pt_path = tmp_path / "standing_motion.pt"
     motion_lib.save_to_file(pt_path)
     return str(pt_path)
+
+
+def make_soma23_two_motion_pt(tmp_path, num_frames: int = 5, fps: float = 30.0) -> str:
+    """Builds a 2-motion MotionLib .pt: motion 0 is the standing pose (see
+    make_soma23_standing_motion_pt); motion 1 has a progressively stretched
+    limb, so a test can assert the suite validates the SELECTED motion
+    index's own frames, not motion 0's or the whole concatenated file's."""
+    import torch as _torch
+    from protomotions.components.motion_lib import MotionLib
+
+    from knockout.eval.harness import soma23_robot_config
+
+    kinematic_info = soma23_robot_config().kinematic_info
+    num_bodies = kinematic_info.num_bodies
+    num_dofs = kinematic_info.num_dofs
+    total_frames = num_frames * 2
+
+    motion_lib = MotionLib.empty(device="cpu")
+    motion_lib.gts = _torch.zeros(total_frames, num_bodies, 3)
+    motion_lib.gts[:, :, 2] = 0.95
+    stretch = _torch.linspace(0.0, 0.5, num_frames)
+    motion_lib.gts[num_frames:, 5, 2] += stretch  # motion 1 only: progressively stretch a limb
+    motion_lib.grs = _torch.zeros(total_frames, num_bodies, 4)
+    motion_lib.grs[:, :, 3] = 1.0
+    motion_lib.gvs = _torch.zeros(total_frames, num_bodies, 3)
+    motion_lib.gavs = _torch.zeros(total_frames, num_bodies, 3)
+    motion_lib.dps = _torch.zeros(total_frames, num_dofs)
+    motion_lib.dvs = _torch.zeros(total_frames, num_dofs)
+
+    contacts = _torch.zeros(total_frames, num_bodies)
+    foot_names = ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
+    foot_indices = [kinematic_info.body_names.index(name) for name in foot_names]
+    contacts[:, foot_indices] = 1.0
+    motion_lib.contacts = contacts
+
+    motion_lib.length_starts = _torch.tensor([0, num_frames], dtype=_torch.long)
+    motion_lib.motion_num_frames = _torch.tensor([num_frames, num_frames], dtype=_torch.long)
+    motion_lib.motion_dt = _torch.tensor([1.0 / fps, 1.0 / fps])
+    motion_lib.motion_lengths = _torch.tensor([(num_frames - 1) / fps, (num_frames - 1) / fps])
+    motion_lib.motion_weights = _torch.tensor([1.0, 1.0])
+    motion_lib.motion_files = ("motion_0_standing", "motion_1_stretched")
+
+    pt_path = tmp_path / "two_motion.pt"
+    motion_lib.save_to_file(pt_path)
+    return str(pt_path)

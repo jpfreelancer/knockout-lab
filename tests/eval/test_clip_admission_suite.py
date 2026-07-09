@@ -80,3 +80,29 @@ def test_standing_pose_clip_admission_includes_self_penetration_check(tmp_path):
     check_names = [c.name for c in result.checks]
     assert "self_penetration_within_bound" in check_names
     assert result.passed, [c for c in result.checks if not c.passed]
+
+
+def test_run_clip_admission_selects_requested_motion_index(tmp_path):
+    from tests.eval.conftest import make_soma23_two_motion_pt
+
+    motion_file = make_soma23_two_motion_pt(tmp_path)
+
+    result_0, _replay_0 = run_clip_admission(
+        motion_file=motion_file,
+        source_topology=SourceTopology.SOMA_SUBSELECT,
+        skip_topology_checks=False,
+        run_root=tmp_path / "runs" / "motion_0",
+        motion_id=0,
+    )
+    result_1, _replay_1 = run_clip_admission(
+        motion_file=motion_file,
+        source_topology=SourceTopology.SOMA_SUBSELECT,
+        skip_topology_checks=False,
+        run_root=tmp_path / "runs" / "motion_1",
+        motion_id=1,
+    )
+
+    assert result_0.passed, [c for c in result_0.checks if not c.passed]
+    assert not result_1.passed
+    failed_names = [c.name for c in result_1.checks if not c.passed]
+    assert "bone_length_invariant" in failed_names

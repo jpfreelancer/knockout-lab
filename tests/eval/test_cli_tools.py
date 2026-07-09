@@ -3,6 +3,7 @@ import sys
 from tests.eval.conftest import make_soma23_standing_motion_pt
 from tools.eval.admit_clips import main as admit_clips_main
 from tools.eval.check_obs import main as check_obs_main
+from tools.eval.render_motion import main as render_motion_main
 
 
 def test_admit_clips_cli_exits_zero_on_clean_clip(tmp_path, monkeypatch):
@@ -66,3 +67,26 @@ def test_admit_clips_cli_render_dir_writes_two_mp4s(tmp_path, monkeypatch):
     assert admit_clips_main() == 0
     assert (render_dir / "front.mp4").exists()
     assert (render_dir / "side.mp4").exists()
+
+
+def test_render_motion_cli_writes_two_mp4s(tmp_path, monkeypatch):
+    motion_file = make_soma23_standing_motion_pt(tmp_path, num_frames=3)
+    out_dir = tmp_path / "render"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "render_motion.py",
+            "--motion-file",
+            motion_file,
+            "--motion-index",
+            "0",
+            "--out-dir",
+            str(out_dir),
+        ],
+    )
+
+    assert render_motion_main() == 0
+    assert (out_dir / "front.mp4").exists()
+    assert (out_dir / "side.mp4").exists()
