@@ -13,6 +13,7 @@ from knockout.eval.checks.clip_kinematics import (
     finite_motion_data,
     foot_slide_within_bound,
     load_fidelity_to_reference,
+    robust_planted_mask,
     self_penetration_within_bound,
 )
 from knockout.eval.checks.clip_poses import (
@@ -91,21 +92,22 @@ def run_clip_admission(
             )
         )
 
-        result.add(load_fidelity_to_reference(replay.dof_pos, replay.reference_dof_pos))
+        result.add(
+            load_fidelity_to_reference(
+                replay.dof_pos, replay.reference_dof_pos, kinematic_info.hinge_axes_map
+            )
+        )
 
         if replay.reference_contacts is not None:
+            robust_contacts = robust_planted_mask(
+                replay.rigid_body_pos, replay.reference_contacts, foot_body_indices
+            )
+            result.add(foot_slide_within_bound(replay.rigid_body_pos, robust_contacts, foot_body_indices))
             result.add(
-                foot_slide_within_bound(replay.rigid_body_pos, replay.reference_contacts, foot_body_indices)
+                root_xy_within_foot_stance_hull(replay.rigid_body_pos, robust_contacts, foot_body_indices)
             )
             result.add(
-                root_xy_within_foot_stance_hull(
-                    replay.rigid_body_pos, replay.reference_contacts, foot_body_indices
-                )
-            )
-            result.add(
-                foot_up_axis_near_vertical(
-                    replay.rigid_body_rot, replay.reference_contacts, foot_body_indices
-                )
+                foot_up_axis_near_vertical(replay.rigid_body_rot, robust_contacts, foot_body_indices)
             )
 
         result.add(

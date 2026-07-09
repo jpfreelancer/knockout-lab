@@ -1,3 +1,5 @@
+import math
+
 import torch
 
 from knockout.eval.checks.clip_kinematics import (
@@ -74,19 +76,105 @@ def test_foot_slide_within_bound_fails_when_planted_foot_moves():
     assert not result.passed
 
 
+def test_robust_planted_mask_drops_implausible_swing_foot_labels():
+    from knockout.eval.checks.clip_kinematics import robust_planted_mask
+
+    # 3 frames, 1 body labeled planted throughout, but it jumps 2m between
+    # frames 0->1 -- far beyond any physically-plausible planted-foot speed
+    # (a real mislabeled swing foot on the shipped BONES-SEED mini clip
+    # measured 5.7 m/frame at 30fps, i.e. 171 m/s).
+    pos = torch.zeros(3, 1, 3)
+    pos[1, 0, 0] = 2.0
+    pos[2, 0, 0] = 2.0
+    contacts = torch.ones(3, 1)
+
+    mask = robust_planted_mask(pos, contacts, foot_body_indices=[0], max_displacement_m_per_frame=0.5)
+
+    assert not mask[0, 0]
+    assert not mask[1, 0]
+    assert mask[2, 0]  # frame 1->2 has zero displacement -- stays planted
+
+
+def test_robust_planted_mask_keeps_genuinely_planted_labels():
+    from knockout.eval.checks.clip_kinematics import robust_planted_mask
+
+    pos = torch.zeros(3, 1, 3)  # static, in contact throughout
+    contacts = torch.ones(3, 1)
+
+    mask = robust_planted_mask(pos, contacts, foot_body_indices=[0], max_displacement_m_per_frame=0.5)
+
+    assert mask.all()
+
+
+def _single_ball_joint_hinge_axes_map() -> dict[int, torch.Tensor]:
+    """One body (index 1) with 3 orthogonal hinges (x, y, z) -- soma23's
+    actual per-body joint convention (every body in the MJCF has exactly 3
+    hinges, confirmed by direct read of soma23_humanoid.xml)."""
+    axes = torch.tensor([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    return {1: axes}
+
+
 def test_load_fidelity_to_reference_passes_within_tolerance():
-    replayed = torch.zeros(3, 2)
+    hinge_axes_map = _single_ball_joint_hinge_axes_map()
+    replayed = torch.zeros(3, 3)
     reference = replayed + 1e-4
 
-    assert load_fidelity_to_reference(replayed, reference, tol=1e-2).passed
+    result = load_fidelity_to_reference(replayed, reference, hinge_axes_map, tol=1e-2)
+
+    assert result.passed
 
 
 def test_load_fidelity_to_reference_fails_outside_tolerance():
-    replayed = torch.zeros(3, 2)
+    hinge_axes_map = _single_ball_joint_hinge_axes_map()
+    replayed = torch.zeros(3, 3)
     reference = replayed.clone()
     reference[1, 0] = 0.5
 
-    assert not load_fidelity_to_reference(replayed, reference, tol=1e-2).passed
+    result = load_fidelity_to_reference(replayed, reference, hinge_axes_map, tol=1e-2)
+
+    assert not result.passed
+
+
+def test_load_fidelity_to_reference_passes_on_equivalent_hinge_triple_at_gimbal_boundary():
+    """The exact bug from training-pipeline-design.md Sec 5.1 bucket 2:
+    (roll, pitch, yaw) and (roll+pi, pi-pitch, yaw+pi) compose to the
+    IDENTICAL rotation under soma23's Rx@Ry@Rz per-body 3-hinge convention
+    (verified numerically against pose_lib.py's own composition order --
+    see this plan's Task 4 preamble), but differ by ~pi element-wise. The
+    OLD raw-angle comparison would report this as a huge error for an
+    identical pose; the orientation-space comparison must not."""
+    hinge_axes_map = _single_ball_joint_hinge_axes_map()
+    roll, pitch, yaw = 0.4, 0.6, 0.3
+    replayed = torch.tensor([[roll, pitch, yaw]])
+    reference = torch.tensor([[roll + math.pi, math.pi - pitch, yaw + math.pi]])
+
+    result = load_fidelity_to_reference(replayed, reference, hinge_axes_map, tol=1e-2)
+
+    assert result.passed, result.evidence
+    raw_diff = (replayed - reference).abs().max().item()
+    assert raw_diff > 1.0  # documents that the old raw-angle comparison would have failed loudly
+
+
+def test_self_penetration_passes_for_realistic_foot_stance_with_tightened_box_radius():
+    """Reproduces the exact false-positive from training-pipeline-design.md
+    Sec 5.1 bucket 1 using soma23's real foot box half-extents
+    (size=[0.075, 0.045, 0.028]): at a normal 0.10m feet-together stance
+    separation, the OLD largest-half-extent radius (0.075 each) computes
+    bound = 0.8*(0.075+0.075) = 0.12 > 0.10 -- a false self-penetration.
+    The tightened geometric-mean radius (~0.0455 each) computes
+    bound = 0.8*(0.0455+0.0455) = 0.0728 < 0.10 -- correctly passes."""
+    from knockout.eval.checks.clip_kinematics import self_penetration_within_bound
+
+    rigid_body_pos = torch.tensor([[[0.0, 0.0, 0.0], [0.10, 0.0, 0.0]]])
+    body_names = ["RightFoot", "LeftFoot"]
+    parent_indices = [-1, -1]
+    tightened_radii = {"RightFoot": 0.04555, "LeftFoot": 0.04555}
+
+    result = self_penetration_within_bound(
+        rigid_body_pos, body_names, parent_indices, tightened_radii, mjcf_exclude_pairs=set()
+    )
+
+    assert result.passed, result.evidence
 
 
 def test_self_penetration_passes_for_well_separated_bodies():

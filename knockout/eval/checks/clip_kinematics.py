@@ -8,6 +8,42 @@ import torch
 from knockout.eval.result import CheckResult
 
 
+MAX_PLAUSIBLE_PLANTED_DISPLACEMENT_M_PER_FRAME = 0.5
+"""A planted-foot label this implausible is a swing-foot mislabel, not a
+real slide: ~17x foot_slide_within_bound's own 0.03 m/frame violation
+tolerance (so this never masks a genuine slide violation) and ~11x
+smaller than the 5.7 m/frame swing-foot artifact actually observed on the
+shipped BONES-SEED mini clip (171 m/s -- physically impossible for a foot
+in contact). Assumes the BONES-SEED converter's fixed 30fps
+motion_for_trackers output convention (deep-dive-bones-seed.md Sec 3)."""
+
+
+def robust_planted_mask(
+    rigid_body_pos: torch.Tensor,
+    reference_contacts: torch.Tensor,
+    foot_body_indices: list[int],
+    max_displacement_m_per_frame: float = MAX_PLAUSIBLE_PLANTED_DISPLACEMENT_M_PER_FRAME,
+) -> torch.Tensor:
+    """Cross-validates the converter's raw ground-contact label against
+    kinematic evidence before any downstream check trusts a frame as
+    "planted": a frame keeps its raw label only if the body's own
+    frame-to-frame speed is ALSO physically plausible for a planted foot.
+    One shared home for foot_slide_within_bound, root_xy_within_foot_stance_hull,
+    and foot_up_axis_near_vertical -- training-pipeline-design.md Sec 5.1's
+    finding was that a single mislabeled swing foot cascades into all
+    three as one bug, not three."""
+    robust = reference_contacts.clone() > 0.5
+    for body_idx in foot_body_indices:
+        positions_xy = rigid_body_pos[:, body_idx, :2]
+        frame_to_frame = (positions_xy[1:] - positions_xy[:-1]).norm(dim=-1)
+        implausible = frame_to_frame > max_displacement_m_per_frame
+        # Either endpoint of an over-fast transition could be the mislabel;
+        # drop both rather than guess which one is correct.
+        robust[1:, body_idx] &= ~implausible
+        robust[:-1, body_idx] &= ~implausible
+    return robust.float()
+
+
 def finite_motion_data(
     rigid_body_pos: torch.Tensor, rigid_body_rot: torch.Tensor, dof_pos: torch.Tensor
 ) -> CheckResult:
@@ -96,19 +132,43 @@ def foot_slide_within_bound(
 
 
 def load_fidelity_to_reference(
-    replayed_dof_pos: torch.Tensor, reference_dof_pos: torch.Tensor, tol: float = 1e-2
+    replayed_dof_pos: torch.Tensor,
+    reference_dof_pos: torch.Tensor,
+    hinge_axes_map: dict[int, torch.Tensor],
+    tol: float = 1e-2,
 ) -> CheckResult:
-    """Genesis's replayed dof_pos must match the commanded MotionLib reference
-    within tolerance (radians) -- confirms Genesis represented the clip
-    faithfully, not just that it loaded without error."""
-    error = (replayed_dof_pos - reference_dof_pos).abs()
-    max_error = error.max().item()
+    """Compares Genesis's replayed dof_pos against the commanded MotionLib
+    reference in ORIENTATION space (per-ball-joint geodesic angle), not as
+    a raw per-DOF-angle difference. soma23 approximates every ball joint
+    with 3 orthogonal hinges, and that 3-parameter decomposition is
+    non-unique -- the verified alternate-solution identity
+    (roll+pi, pi-pitch, yaw+pi) [see pose_lib.py's own
+    extract_qpos_from_transforms 'euler_xyz' branch and its documented
+    Rx@Ry@Rz composition order] produces the IDENTICAL orientation from a
+    hinge triple that looks nothing alike element-wise. A raw per-angle
+    comparison flags that as a large error for an identical pose;
+    comparing the compounded orientation -- via the same pristine
+    ProtoMotions FK helper that builds it during training/replay, never
+    re-derived here -- does not."""
+    from protomotions.components.pose_lib import (
+        extract_transforms_from_qpos_non_root_ignore_fixed_helper as compound_hinge_rotations,
+    )
+    from protomotions.utils.rotations import matrix_to_quaternion
+
+    replayed_mats = compound_hinge_rotations(hinge_axes_map, replayed_dof_pos)
+    reference_mats = compound_hinge_rotations(hinge_axes_map, reference_dof_pos)
+    replayed_quat = matrix_to_quaternion(replayed_mats, w_last=True)
+    reference_quat = matrix_to_quaternion(reference_mats, w_last=True)
+
+    dot = (replayed_quat * reference_quat).sum(dim=-1).abs().clamp(-1.0, 1.0)
+    geodesic_angle = 2.0 * torch.acos(dot)
+    max_error = geodesic_angle.max().item()
 
     return CheckResult(
         name="load_fidelity_to_reference",
         passed=max_error < tol,
         backend="genesis",
-        evidence={"max_error_rad": max_error, "mean_error_rad": error.mean().item()},
+        evidence={"max_error_rad": max_error, "mean_error_rad": geodesic_angle.mean().item()},
         threshold={"tol_rad": tol},
     )
 
