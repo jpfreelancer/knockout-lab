@@ -119,6 +119,13 @@ def soma23_robot_config(**updates) -> RobotConfig:
     return robot_cfg
 
 
+def mjcf_path_from_robot_config(robot_config: RobotConfig) -> str:
+    """The one place that joins RobotAssetConfig's root/file-name fields into
+    a path -- soma23_robot_config() already rewrites asset_root to an
+    absolute path, so this is safe regardless of the calling process's cwd."""
+    return os.path.join(robot_config.asset.asset_root, robot_config.asset.asset_file_name)
+
+
 @dataclass
 class ClipReplay:
     """A kinematically-replayed clip, one recorded frame per env.step() call."""

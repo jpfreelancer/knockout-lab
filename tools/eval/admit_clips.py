@@ -5,8 +5,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from knockout.eval.harness import ClipReplay, soma23_robot_config
-from knockout.eval.render import load_mujoco_oracle, mjcf_path_from_robot_config, render_front_and_side
+from knockout.eval.harness import ClipReplay, mjcf_path_from_robot_config, soma23_robot_config
+from knockout.eval.render import load_mujoco_oracle, render_front_and_side
 from knockout.eval.suites.clip_admission import SourceTopology, run_clip_admission
 
 
