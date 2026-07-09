@@ -66,14 +66,14 @@ Target rig: **`soma23_humanoid.xml`** (the shipped physics SOMA rig). No rig aut
 3. **Kinematic replay in Genesis.** Drive `soma23_humanoid.xml` + the MotionLib through ProtoMotions' motion visualizer / kinematic-replay path on the **Genesis** backend (`PYOPENGL_PLATFORM=osmesa`). **Assert the backend is Genesis** in the run log.
 4. **Run the clip-validity probe** (our existing `knockout/eval` probe #9 semantics): foot-slide, self-penetration, limb-length sanity, pose-error bound.
 5. **Render front + side** (fall back to the MuJoCo FK/visual oracle for the *render only* if the Genesis offscreen camera still fails on this WSL2 — as documented for P3 in the ledger; the physics/validity check itself stays on Genesis).
-6. **(If time / needed)** exercise `convert_soma23_to_proto.py` on a raw `SOMASkeleton77` clip to confirm we can produce our *own* MotionLib, not only consume the shipped mini `.pt`.
+6. **Run our own conversion.** Exercise `convert_soma23_to_proto.py` on at least one raw `SOMASkeleton77` BONES-SEED clip (not just the shipped `soma23_bones_seed_mini.pt`) to confirm *we* can independently produce a valid `soma23` MotionLib from source data — required, not optional: consuming only the pre-built mini `.pt` proves the rig/mini-data pairing works but never exercises the converter we'd actually depend on for any clip outside that mini subset. Feed the self-converted clip back through steps 3–5 (Genesis kinematic replay, clip-validity probe, render) so it is verified exactly like the shipped mini clip, not just "produced."
 
 ## 7. Deliverables
 
 All PoC artifacts in **one run folder** under `runs/` (name by function, e.g. `runs/soma_replay_probe/`):
-- Clip-validity **probe result JSON** (with the asserted backend field = Genesis).
-- Replay **mp4** (front + side).
-- The MotionLib `.pt` used (or a pointer to the shipped one).
+- Clip-validity **probe result JSON** for the shipped mini clip AND for the self-converted clip (with the asserted backend field = Genesis, both runs).
+- Replay **mp4** (front + side) for both clips.
+- The shipped MotionLib `.pt` used, and the self-converted MotionLib `.pt` produced by `convert_soma23_to_proto.py` (§6 step 6).
 
 Written outputs:
 - **GO/NO-GO findings doc** under `docs/superpowers/specs/` (or a dedicated findings file) — each gate verdict with its evidence path.
@@ -101,7 +101,7 @@ The two are not the same class of tool for our target:
 ## 9. Out of scope (YAGNI)
 
 - **No training run**, no policy, no ONNX export. Kinematic replay only.
-- **No full-corpus ingest.** The `mini` subset (plus at most one self-converted raw clip) is sufficient for the fit question.
+- **No full-corpus ingest.** The `mini` subset plus at least one self-converted raw clip (required, §6 step 6) is sufficient for the fit question — not the full corpus.
 - **No production rig migration.** Deciding *whether* to adopt `soma23` is in scope; executing the migration (retiring `knockout_fighter.xml`, rebuilding configs, re-tuning PD gains for 66 DOF, re-running the F-gate ladder) is a follow-on project.
 - **Newton/Warp as a training backend** — never.
 
