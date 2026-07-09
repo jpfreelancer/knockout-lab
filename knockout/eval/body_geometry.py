@@ -8,10 +8,15 @@ from dm_control import mjcf
 
 def body_bounding_radii(mjcf_path: str) -> dict[str, float]:
     """One conservative bounding-sphere radius per body, from its <geom> size:
-    sphere/capsule -> size[0] (the radius); box -> the largest half-extent (a
-    coarser but conservative proxy for a box's true bounding sphere, matching
-    this suite's existing coarse/axis-agnostic precedent, e.g.
-    anatomical_limits.py's GENERIC_HINGE_CEILING_RAD)."""
+    sphere/capsule -> size[0] (the radius); box -> the GEOMETRIC MEAN of the
+    3 half-extents. The geometric mean, not the largest half-extent, is used
+    for boxes because an isotropic sphere sized by an elongated box's
+    longest axis (e.g. soma23's foot: 0.075m length half-extent vs 0.045m
+    width half-extent) overstates the box's true cross-section in its
+    narrower directions -- confirmed to cause a false self-penetration
+    between two feet placed side-by-side at a normal stance width, even
+    though the real (non-spherical) boxes never touch
+    (training-pipeline-design.md Sec 5.1 bucket 1)."""
     root = mjcf.from_path(mjcf_path)
     radii: dict[str, float] = {}
     for body in root.find_all("body"):
@@ -19,7 +24,8 @@ def body_bounding_radii(mjcf_path: str) -> dict[str, float]:
             continue
         geom = body.geom[0]
         if geom.type == "box":
-            radii[body.name] = float(max(geom.size))
+            half_extents = [float(s) for s in geom.size]
+            radii[body.name] = (half_extents[0] * half_extents[1] * half_extents[2]) ** (1 / 3)
         else:
             radii[body.name] = float(geom.size[0])
     return radii
