@@ -16,3 +16,17 @@ Decisions (soma-stack-spike):
 - **Confirmed facts:** eval pipeline runs end-to-end on Genesis; self-penetration probe closed; ProtoMotions pin d85bc21 integration cost is low (no vendor patches)
 - **Ruled out:** NVIDIA SOMA Retargeter not needed for same-topology target (spec §8); Kimodo NPZ converter path is mechanically functional
 - **Next-step decision:** hold soma23/BONES-SEED adoption pending Gate 1c completion (HF access) and root-cause investigation of Gate 1a failures on the shipped mini clip before rebuilding configs/robot against soma23
+
+---
+
+**Note:** the left-side DOF sign bug (below) is a converter/data-pipeline integration gotcha discovered during Stage B admission-gate calibration (not a training run); recorded here per the same exception as the spike above. Full evidence trail: `docs/superpowers/specs/2026-07-10-soma23-left-side-dof-sign-bug-findings.md`.
+
+| Run | Change | Key result | Verdict |
+|---|---|---|---|
+| soma23-left-side-dof-sign-bug | Root-cause investigation of a human-observed "reversed left knee" across every rendered mini-corpus candidate clip (Task 6, clip-admission-gate recalibration) + fix | Confirmed: `soma23_humanoid.xml` mirrors every left-side `_x` axis; the converter's SOMASkeleton77→MJCF body subselection (plain index lookup, no per-body sagittal reflection) produces same-signed Left/Right `_x` DOFs instead of the required opposite sign. Fixed: `_apply_soma23_left_x_sign_correction` monkeypatch on `MotionLib.get_motion_state` / `get_motion_state_exact_frame` in `knockout/eval/harness.py`, negating 8 left-side `_x` DOF columns; 50/50 eval tests pass | BUG FIXED |
+
+Decisions (soma23-left-side-dof-sign-bug):
+- **Confirmed facts:** rig (MJCF) is not the bug; bug is in converter's source-rig body subselection; fix targets `get_motion_state` output (not `dps`/`dvs`) because `lrs`-populated clips bypass `dps` entirely via `quat_to_exp_map`
+- **Ruled out:** rest-pose/geometry artifact; per-clip content quirk; isolated joint test + mirror-math proof are variant-independent
+- **Open re-litigation flag:** pre-recalibration spike's `left_right_sides_not_swapped` FAIL may have partially detected this real bug — not re-investigated
+- **Remaining open items:** SOMA Uniform corpus (HF gated, Gate 1c); `dps`/`dvs` consumption in future training path; full clip admission gate still blocked on Uniform corpus (all 10 tested clips fail `load_fidelity`, `foot_slide`, `root_xy`, `foot_up_axis` — see `2026-07-10-clip-admission-gate-results.md`)
