@@ -35,70 +35,17 @@ from protomotions.envs.control.kinematic_replay_control import KinematicReplayCo
 from protomotions.envs.motion_manager.config import MimicMotionManagerConfig
 from protomotions.robot_configs.base import RobotConfig
 from protomotions.robot_configs.factory import robot_config as _build_robot_config
-from protomotions.simulator.base_simulator.simulator_state import RobotState, StateConversion
+from protomotions.simulator.base_simulator.simulator_state import (
+    ResetState,
+    RobotState,
+    StateConversion,
+)
 from protomotions.simulator.factory import simulator_config as build_simulator_config
 from protomotions.simulator.genesis.simulator import GenesisSimulator
 from protomotions.utils.component_builder import build_all_components
 
 
-# soma23_humanoid.xml mirrors every left-side "_x" hinge axis:
-# axis="-1 0 0" (Left*_x) vs axis="1 0 0" (Right*_x), whole-body, uniform.
-# convert_soma23_bvh_to_proto.py (and convert_soma23_to_proto.py) subselect
-# source body rotations into MJCF body order with no per-body sagittal
-# reflection, so left-side "_x" angles arrive with the wrong sign for this
-# mirrored convention. Validated empirically: negating these 8 DOFs at
-# get_motion_state output restores bilateral symmetry on the exercise clip
-# (star/jumping-jack) and introduces no regression on stride/dance clips.
-# Full evidence chain: docs/superpowers/specs/2026-07-10-soma23-left-side-dof-sign-bug-findings.md
-_SOMA23_LEFT_X_DOF_NAMES: tuple[str, ...] = (
-    "LeftShoulder_x",
-    "LeftArm_x",
-    "LeftForeArm_x",
-    "LeftHand_x",
-    "LeftLeg_x",
-    "LeftShin_x",
-    "LeftFoot_x",
-    "LeftToeBase_x",
-)
-
-
-def _apply_soma23_left_x_sign_correction(motion_lib: MotionLib, dof_names: list[str]) -> None:
-    """Wraps get_motion_state and get_motion_state_exact_frame on this MotionLib
-    instance to negate the 8 left-side _x DOFs on every returned dof_pos and
-    dof_vel. Idempotent via an instance-level sentinel.
-
-    Applied to the consumed output (not the raw dps/dvs tensors) because
-    get_motion_state recomputes dof_pos from local_rigid_body_rot via
-    quat_to_exp_map whenever that field is populated, bypassing dps entirely.
-    Patched at the instance level (not the class) because this is a soma23
-    data-convention quirk, not a MotionLib defect."""
-    if getattr(motion_lib, "_soma23_left_x_corrected", False):
-        return
-
-    idx = torch.tensor(
-        [dof_names.index(name) for name in _SOMA23_LEFT_X_DOF_NAMES],
-        dtype=torch.long,
-    )
-
-    orig_state = motion_lib.get_motion_state
-    orig_exact = motion_lib.get_motion_state_exact_frame
-
-    def _corrected_state(motion_ids, motion_times, *args, **kwargs):
-        st = orig_state(motion_ids, motion_times, *args, **kwargs)
-        st.dof_pos[:, idx.to(st.dof_pos.device)] *= -1
-        st.dof_vel[:, idx.to(st.dof_vel.device)] *= -1
-        return st
-
-    def _corrected_exact(motion_ids, frame_ids, *args, **kwargs):
-        st = orig_exact(motion_ids, frame_ids, *args, **kwargs)
-        st.dof_pos[:, idx.to(st.dof_pos.device)] *= -1
-        st.dof_vel[:, idx.to(st.dof_vel.device)] *= -1
-        return st
-
-    motion_lib.get_motion_state = _corrected_state
-    motion_lib.get_motion_state_exact_frame = _corrected_exact
-    motion_lib._soma23_left_x_corrected = True
-
+from knockout.eval.soma23_motion import apply_soma23_left_x_sign_correction
 
 def _patch_genesis_contact_buf_return_type() -> None:
     """GenesisSimulator._get_simulator_bodies_contact_buf (vendored, pristine,
@@ -187,7 +134,7 @@ def mjcf_path_from_robot_config(robot_config: RobotConfig) -> str:
 
 @dataclass
 class ClipReplay:
-    """A kinematically-replayed clip, one recorded frame per env.step() call."""
+    """A kinematically-replayed clip, one recorded frame per motion frame."""
 
     rigid_body_pos: torch.Tensor  # [T, num_bodies, 3], COMMON
     rigid_body_rot: torch.Tensor  # [T, num_bodies, 4], COMMON xyzw
@@ -201,7 +148,13 @@ class GenesisEvalSession:
     """Builds a headless Genesis BaseEnv for soma23. Constructor only stores
     arguments; call setup() to build the sim (no side effects in __init__)."""
 
-    def __init__(self, motion_file: str | None = None, device: str = "cuda", experiment_name: str = "eval"):
+    def __init__(
+        self,
+        motion_file: str | None = None,
+        device: str = "cuda",
+        experiment_name: str = "eval",
+        motion_id: int | None = None,
+    ):
         # GenesisSimulator.__init__ (vendored) unconditionally calls
         # gs.init(backend=gs.gpu) -- there is no CPU backend for Genesis in
         # this build, regardless of what device is passed elsewhere. Passing
@@ -211,6 +164,18 @@ class GenesisEvalSession:
         self.motion_file = motion_file
         self.device = device
         self.experiment_name = experiment_name
+        # Pins which motion this session's single env replays -- without
+        # this, MimicMotionManager.sample_motions() picks a UNIFORM RANDOM
+        # motion from the whole library on every reset() and on every
+        # clip-loop resample inside KinematicReplayControl.step(), so a
+        # multi-motion .pt silently replays a motion unrelated to the one
+        # requested (confirmed empirically: env.motion_manager.motion_ids
+        # read back as [41] then [28] mid-replay while motion_id=2 was
+        # requested). A single-motion .motion/.pt file masks this bug
+        # entirely, since random sampling over one option is a no-op --
+        # that is NOT evidence the harness was forcing the right motion.
+        # See docs/superpowers/specs/2026-07-10-clip-admission-gate-results.md.
+        self.motion_id = motion_id
         self.env: BaseEnv | None = None
         self.kinematic_info: KinematicInfo | None = None
         self.dof_index: dict[str, int] = {}
@@ -260,7 +225,7 @@ class GenesisEvalSession:
             robot_config=robot_cfg,
             device=self.device,
         )
-        _apply_soma23_left_x_sign_correction(
+        apply_soma23_left_x_sign_correction(
             components["motion_lib"], robot_cfg.kinematic_info.dof_names
         )
 
@@ -283,6 +248,25 @@ class GenesisEvalSession:
         self.dof_index = {name: i for i, name in enumerate(self.kinematic_info.dof_names)}
         self.body_index = {name: i for i, name in enumerate(self.kinematic_info.body_names)}
 
+        if (
+            self.motion_file is not None
+            and self.motion_lib.num_motions() > 1
+            and self.motion_id is None
+        ):
+            raise ValueError(
+                f"motion_file has {self.motion_lib.num_motions()} motions; pass motion_id=... "
+                "to GenesisEvalSession to pin which clip Genesis replays. Leaving it None "
+                "silently samples a random motion (clip-admission false measurement)."
+            )
+
+        if self.motion_id is not None:
+            # Must run before reset() (below) -- reset() is what triggers
+            # the first sample_motions() call that this pins.
+            fixed_ids = torch.full(
+                (self.env.num_envs,), self.motion_id, dtype=torch.long, device=self.device
+            )
+            self.env.motion_manager._setup_fixed_motion_ids(fixed_ids)
+
         self.env.reset()
 
     @property
@@ -290,38 +274,83 @@ class GenesisEvalSession:
         assert self.env is not None, "call setup() first"
         return self.env.motion_lib
 
+    def _set_kinematic_frame(self, motion_id: int, frame_id: int) -> RobotState:
+        """Drive Genesis to an exact motion frame without env.step().
+
+        env.step() with KinematicReplayControl advances motion_times twice per
+        call (MimicMotionManager.post_physics_step + control.step), causing
+        mid-clip wraps; this bypasses that path entirely."""
+        assert self.env is not None, "call setup() first"
+        pinned = int(self.env.motion_manager.motion_ids[0].item())
+        assert pinned == motion_id, (
+            f"motion_id drift mid-replay: expected {motion_id}, got {pinned}"
+        )
+
+        ids = torch.tensor([motion_id], dtype=torch.long, device=self.device)
+        frame_tensor = torch.tensor([frame_id], dtype=torch.long, device=self.device)
+        ref_state = self.motion_lib.get_motion_state_exact_frame(ids, frame_tensor)
+
+        ref_state.dof_vel *= 0
+        ref_state.rigid_body_vel *= 0
+        ref_state.rigid_body_ang_vel *= 0
+        ref_reset_state = ResetState.from_robot_state(ref_state)
+
+        env_ids = torch.arange(self.env.num_envs, dtype=torch.long, device=self.device)
+        motion_time = self.motion_lib.motion_dt[motion_id] * frame_id
+        ref_object_state = self.env.scene_lib.get_scene_pose(
+            env_ids,
+            motion_time.unsqueeze(0),
+            self.env.config.ref_object_respawn_offset,
+        )
+        ref_object_state.root_vel = torch.zeros_like(ref_object_state.root_pos)
+        ref_object_state.root_ang_vel = torch.zeros_like(ref_object_state.root_pos)
+
+        offset = self.env.get_spawn_to_ref_pose_offset_with_terrain_height_correction(
+            ref_reset_state.root_pos[:, None, :], env_ids
+        ).squeeze(1)
+        ref_reset_state.root_pos += offset
+
+        if self.env.scene_lib.num_scenes() > 0:
+            ref_object_state.root_pos += offset.unsqueeze(1)
+
+        self.env.simulator.reset_envs(ref_reset_state, ref_object_state, env_ids)
+        return ref_state
+
     def replay_motion(self, motion_id: int = 0) -> ClipReplay:
-        """Steps the env once per motion frame via KinematicReplayControl (the
-        only Genesis-faithful replay path) and reads back Genesis state each step."""
+        """Replays each motion frame via exact-frame reset (not env.step()).
+
+        KinematicReplayControl.step() plus MimicMotionManager.post_physics_step
+        each advance motion_times by one dt, so env.step()-driven replay wraps
+        mid-clip; exact-frame drive avoids that."""
         assert self.env is not None, "call setup() first"
         assert self.motion_file is not None, "replay_motion requires a motion_file"
+        assert self.motion_id is None or self.motion_id == motion_id, (
+            f"replay_motion(motion_id={motion_id}) does not match the motion_id "
+            f"({self.motion_id}) this session was pinned to at construction -- "
+            "pass motion_id to GenesisEvalSession(...), not just replay_motion(...), "
+            "or the env will simulate a different motion than the one requested here."
+        )
 
         num_frames = int(
             self.motion_lib.get_motion_num_frames(torch.tensor([motion_id], device=self.device)).item()
         )
-        zero_actions = torch.zeros(
-            self.env.num_envs, self.env.robot_config.number_of_actions, device=self.device
-        )
+        motion_dt = float(self.motion_lib.motion_dt[motion_id].item())
 
         pos_frames, rot_frames, dof_frames = [], [], []
         ref_dof_frames, contact_frames, time_frames = [], [], []
 
-        for _ in range(num_frames):
-            self.env.step(zero_actions)
+        for frame_id in range(num_frames):
+            ref_state = self._set_kinematic_frame(motion_id, frame_id)
 
-            state: RobotState = self.env.simulator.get_bodies_state()
-            dof_state: RobotState = self.env.simulator.get_dof_state()
-            pos_frames.append(state.rigid_body_pos[0].clone())
-            rot_frames.append(state.rigid_body_rot[0].clone())
+            body_state = self.env.simulator.get_bodies_state()
+            dof_state = self.env.simulator.get_dof_state()
+            pos_frames.append(body_state.rigid_body_pos[0].clone())
+            rot_frames.append(body_state.rigid_body_rot[0].clone())
             dof_frames.append(dof_state.dof_pos[0].clone())
-
-            motion_time = self.env.motion_manager.motion_times[0].clone()
-            time_frames.append(motion_time)
-
-            ref_state = self.motion_lib.get_motion_state(
-                torch.tensor([motion_id], device=self.device), motion_time.unsqueeze(0)
-            )
             ref_dof_frames.append(ref_state.dof_pos[0].clone())
+            time_frames.append(
+                torch.tensor(frame_id * motion_dt, device=self.device, dtype=torch.float32)
+            )
             if ref_state.rigid_body_contacts is not None:
                 contact_frames.append(ref_state.rigid_body_contacts[0].clone())
 

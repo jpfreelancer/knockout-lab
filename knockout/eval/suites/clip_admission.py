@@ -6,6 +6,8 @@ from __future__ import annotations
 from enum import Enum
 from pathlib import Path
 
+import torch
+
 from knockout.eval.anatomical_limits import GENERIC_HINGE_CEILING_RAD
 from knockout.eval.body_geometry import body_bounding_radii, self_collision_exclusion_pairs
 from knockout.eval.checks.clip_kinematics import (
@@ -13,6 +15,7 @@ from knockout.eval.checks.clip_kinematics import (
     finite_motion_data,
     foot_slide_within_bound,
     load_fidelity_to_reference,
+    reference_contacts_present,
     robust_planted_mask,
     self_penetration_within_bound,
 )
@@ -26,6 +29,11 @@ from knockout.eval.harness import ClipReplay, GenesisEvalSession, mjcf_path_from
 from knockout.eval.result import RUNS_EVAL_ROOT, SuiteResult, write_run
 
 FOOT_BODY_NAMES = ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
+# Body-index groups per physical foot, for checks that must count planted
+# FEET (root_xy_within_foot_stance_hull), as opposed to checks that
+# legitimately evaluate each sub-body independently (foot_slide_within_bound,
+# foot_up_axis_near_vertical). Order matches FOOT_BODY_NAMES pairing.
+FOOT_GROUPS = [["LeftFoot", "LeftToeBase"], ["RightFoot", "RightToeBase"]]
 
 
 class SourceTopology(Enum):
@@ -57,7 +65,7 @@ def run_clip_admission(
 
     result = SuiteResult(suite_name="clip_admission")
     replay: ClipReplay | None = None
-    session = GenesisEvalSession(motion_file=motion_file, device=device)
+    session = GenesisEvalSession(motion_file=motion_file, device=device, motion_id=motion_id)
     session.setup()
 
     try:
@@ -65,11 +73,27 @@ def run_clip_admission(
         num_frames = int(session.motion_lib.motion_num_frames[motion_id].item())
         end = start + num_frames
 
+        lrs_slice = None
+        if session.motion_lib.lrs is not None:
+            lrs_slice = session.motion_lib.lrs[start:end]
+
+        motion_id_tensor = torch.tensor([motion_id], device=session.device)
+        decoded_dof_frames = []
+        for frame_id in range(num_frames):
+            frame_state = session.motion_lib.get_motion_state_exact_frame(
+                motion_id_tensor,
+                torch.tensor([frame_id], dtype=torch.long, device=session.device),
+            )
+            decoded_dof_frames.append(frame_state.dof_pos[0])
+        decoded_dof_pos = torch.stack(decoded_dof_frames)
+
         result.add(
             finite_motion_data(
                 session.motion_lib.gts[start:end],
                 session.motion_lib.grs[start:end],
                 session.motion_lib.dps[start:end],
+                local_rigid_body_rot=lrs_slice,
+                decoded_dof_pos=decoded_dof_pos,
             )
         )
         if not result.passed:
@@ -96,6 +120,9 @@ def run_clip_admission(
 
         replay = session.replay_motion(motion_id=motion_id)
         foot_body_indices = [kinematic_info.body_names.index(name) for name in FOOT_BODY_NAMES]
+        foot_groups = [
+            [kinematic_info.body_names.index(name) for name in group] for group in FOOT_GROUPS
+        ]
 
         result.add(
             self_penetration_within_bound(
@@ -113,13 +140,15 @@ def run_clip_admission(
             )
         )
 
-        if replay.reference_contacts is not None:
+        if replay.reference_contacts is None:
+            result.add(reference_contacts_present(None))
+        else:
             robust_contacts = robust_planted_mask(
                 replay.rigid_body_pos, replay.reference_contacts, foot_body_indices
             )
             result.add(foot_slide_within_bound(replay.rigid_body_pos, robust_contacts, foot_body_indices))
             result.add(
-                root_xy_within_foot_stance_hull(replay.rigid_body_pos, robust_contacts, foot_body_indices)
+                root_xy_within_foot_stance_hull(replay.rigid_body_pos, robust_contacts, foot_groups)
             )
             result.add(
                 foot_up_axis_near_vertical(replay.rigid_body_rot, robust_contacts, foot_body_indices)
@@ -127,7 +156,7 @@ def run_clip_admission(
 
         result.add(
             joint_angles_within_generic_ceiling(
-                replay.dof_pos, kinematic_info.dof_names, GENERIC_HINGE_CEILING_RAD
+                replay.reference_dof_pos, kinematic_info.dof_names, GENERIC_HINGE_CEILING_RAD
             )
         )
 
