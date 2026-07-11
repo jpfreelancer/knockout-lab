@@ -37,6 +37,7 @@ knockout-lab is a humanoid fighting-game policy built on **ProtoMotions** (pinne
 Always-apply (kept in sync with `.cursor/rules/`):
 @.claude/rules/clean-code.md
 @.claude/rules/post-run-analysis.md
+@.claude/rules/model-tier-routing.md
 
 Scoped — read in full when the work touches them:
 - `.claude/rules/genesis-protomotions-practices.md` — touching the robot config, custom MdpComponents, the MJCF rig, the SOMA ingestion pipeline, or ONNX export.
