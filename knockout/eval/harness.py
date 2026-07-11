@@ -41,6 +41,65 @@ from protomotions.simulator.genesis.simulator import GenesisSimulator
 from protomotions.utils.component_builder import build_all_components
 
 
+# soma23_humanoid.xml mirrors every left-side "_x" hinge axis:
+# axis="-1 0 0" (Left*_x) vs axis="1 0 0" (Right*_x), whole-body, uniform.
+# convert_soma23_bvh_to_proto.py (and convert_soma23_to_proto.py) subselect
+# source body rotations into MJCF body order with no per-body sagittal
+# reflection, so left-side "_x" angles arrive with the wrong sign for this
+# mirrored convention. Validated empirically: negating these 8 DOFs at
+# get_motion_state output restores bilateral symmetry on the exercise clip
+# (star/jumping-jack) and introduces no regression on stride/dance clips.
+# Full evidence chain: docs/superpowers/specs/2026-07-10-soma23-left-side-dof-sign-bug-findings.md
+_SOMA23_LEFT_X_DOF_NAMES: tuple[str, ...] = (
+    "LeftShoulder_x",
+    "LeftArm_x",
+    "LeftForeArm_x",
+    "LeftHand_x",
+    "LeftLeg_x",
+    "LeftShin_x",
+    "LeftFoot_x",
+    "LeftToeBase_x",
+)
+
+
+def _apply_soma23_left_x_sign_correction(motion_lib: MotionLib, dof_names: list[str]) -> None:
+    """Wraps get_motion_state and get_motion_state_exact_frame on this MotionLib
+    instance to negate the 8 left-side _x DOFs on every returned dof_pos and
+    dof_vel. Idempotent via an instance-level sentinel.
+
+    Applied to the consumed output (not the raw dps/dvs tensors) because
+    get_motion_state recomputes dof_pos from local_rigid_body_rot via
+    quat_to_exp_map whenever that field is populated, bypassing dps entirely.
+    Patched at the instance level (not the class) because this is a soma23
+    data-convention quirk, not a MotionLib defect."""
+    if getattr(motion_lib, "_soma23_left_x_corrected", False):
+        return
+
+    idx = torch.tensor(
+        [dof_names.index(name) for name in _SOMA23_LEFT_X_DOF_NAMES],
+        dtype=torch.long,
+    )
+
+    orig_state = motion_lib.get_motion_state
+    orig_exact = motion_lib.get_motion_state_exact_frame
+
+    def _corrected_state(motion_ids, motion_times, *args, **kwargs):
+        st = orig_state(motion_ids, motion_times, *args, **kwargs)
+        st.dof_pos[:, idx.to(st.dof_pos.device)] *= -1
+        st.dof_vel[:, idx.to(st.dof_vel.device)] *= -1
+        return st
+
+    def _corrected_exact(motion_ids, frame_ids, *args, **kwargs):
+        st = orig_exact(motion_ids, frame_ids, *args, **kwargs)
+        st.dof_pos[:, idx.to(st.dof_pos.device)] *= -1
+        st.dof_vel[:, idx.to(st.dof_vel.device)] *= -1
+        return st
+
+    motion_lib.get_motion_state = _corrected_state
+    motion_lib.get_motion_state_exact_frame = _corrected_exact
+    motion_lib._soma23_left_x_corrected = True
+
+
 def _patch_genesis_contact_buf_return_type() -> None:
     """GenesisSimulator._get_simulator_bodies_contact_buf (vendored, pristine,
     third_party/ProtoMotions/protomotions/simulator/genesis/simulator.py)
@@ -200,6 +259,9 @@ class GenesisEvalSession:
             simulator_config=sim_cfg,
             robot_config=robot_cfg,
             device=self.device,
+        )
+        _apply_soma23_left_x_sign_correction(
+            components["motion_lib"], robot_cfg.kinematic_info.dof_names
         )
 
         self.env = BaseEnv(
