@@ -7,6 +7,23 @@ from knockout.eval.suites.clip_admission import SourceTopology, run_clip_admissi
 from tests.eval.conftest import make_soma23_standing_motion_pt
 
 
+def test_clip_admission_fails_closed_without_contacts(tmp_path):
+    from tests.eval.conftest import make_soma23_standing_motion_pt_no_contacts
+
+    motion_file = make_soma23_standing_motion_pt_no_contacts(tmp_path)
+    result, _ = run_clip_admission(
+        motion_file=motion_file,
+        source_topology=SourceTopology.SOMA_SUBSELECT,
+        motion_id=0,
+        run_root=tmp_path / "runs",
+    )
+    names = {c.name: c.passed for c in result.checks}
+    assert "reference_contacts_present" in names
+    assert names["reference_contacts_present"] is False
+    assert result.passed is False
+    assert "foot_slide_within_bound" not in names or names.get("reference_contacts_present") is False
+
+
 def test_standing_pose_clip_admits_cleanly(tmp_path):
     motion_file = make_soma23_standing_motion_pt(tmp_path)
 

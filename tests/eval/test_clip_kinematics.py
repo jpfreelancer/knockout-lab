@@ -27,7 +27,7 @@ def test_finite_motion_data_passes_on_clean_tensors():
     assert finite_motion_data(pos, rot, dof).passed
 
 
-def test_finite_motion_data_fails_on_nan():
+def test_finite_motion_data_fails_on_nan_in_gts():
     pos = _straight_chain_positions(3)
     pos[1, 2, 0] = float("nan")
     rot = torch.zeros(3, 3, 4)
@@ -35,6 +35,35 @@ def test_finite_motion_data_fails_on_nan():
     dof = torch.zeros(3, 2)
 
     assert not finite_motion_data(pos, rot, dof).passed
+
+
+def test_finite_motion_data_fails_on_nan_lrs_slice():
+    pos = _straight_chain_positions(3)
+    rot = torch.zeros(3, 3, 4)
+    rot[..., 3] = 1.0
+    dof = torch.zeros(3, 2)
+    lrs = torch.zeros(3, 3, 4)
+    lrs[..., 3] = 1.0
+    lrs[1, 0, 0] = float("nan")
+
+    result = finite_motion_data(pos, rot, dof, local_rigid_body_rot=lrs)
+
+    assert not result.passed
+    assert result.evidence["lrs_finite"] is False
+
+
+def test_finite_motion_data_fails_on_non_finite_decoded_dof():
+    pos = _straight_chain_positions(3)
+    rot = torch.zeros(3, 3, 4)
+    rot[..., 3] = 1.0
+    dof = torch.zeros(3, 2)
+    decoded = torch.zeros(3, 2)
+    decoded[0, 1] = float("inf")
+
+    result = finite_motion_data(pos, rot, dof, decoded_dof_pos=decoded)
+
+    assert not result.passed
+    assert result.evidence["decoded_dof_pos_finite"] is False
 
 
 def test_bone_length_invariant_passes_on_rigid_chain():

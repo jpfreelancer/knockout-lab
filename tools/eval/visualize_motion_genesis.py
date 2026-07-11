@@ -60,11 +60,26 @@ import inspect  # noqa: E402
 # (GenesisSimulator._get_simulator_bodies_contact_buf returns a raw Tensor,
 # but its only caller unconditionally calls .convert_to_common() on it,
 # which only RobotState has) -- reuse that fix rather than re-deriving it.
-from knockout.eval.harness import _patch_genesis_contact_buf_return_type  # noqa: E402
+from knockout.eval.harness import _patch_genesis_contact_buf_return_type, soma23_robot_config  # noqa: E402
+from knockout.eval.soma23_motion import apply_soma23_left_x_sign_correction  # noqa: E402
 
 _patch_genesis_contact_buf_return_type()
 
 import motion_libs_visualizer as mlv  # noqa: E402
+
+from protomotions.components.motion_lib import MotionLib  # noqa: E402
+
+_real_motion_lib_init = MotionLib.__init__
+
+
+def _motion_lib_init_with_soma23_sign_fix(self, *args, **kwargs):
+    _real_motion_lib_init(self, *args, **kwargs)
+    if mlv.args.robot == "soma23":
+        dof_names = soma23_robot_config().kinematic_info.dof_names
+        apply_soma23_left_x_sign_correction(self, dof_names)
+
+
+MotionLib.__init__ = _motion_lib_init_with_soma23_sign_fix
 
 mlv.args.simulator = "genesis"
 

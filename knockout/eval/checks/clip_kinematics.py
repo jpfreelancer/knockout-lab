@@ -45,24 +45,46 @@ def robust_planted_mask(
 
 
 def finite_motion_data(
-    rigid_body_pos: torch.Tensor, rigid_body_rot: torch.Tensor, dof_pos: torch.Tensor
+    rigid_body_pos: torch.Tensor,
+    rigid_body_rot: torch.Tensor,
+    dof_pos: torch.Tensor,
+    local_rigid_body_rot: torch.Tensor | None = None,
+    decoded_dof_pos: torch.Tensor | None = None,
 ) -> CheckResult:
-    """No NaN/Inf in any packaged motion field. MotionLib.get_motion_state_exact_frame
+    """No NaN/Inf in any packaged or consumed motion field. MotionLib.get_motion_state_exact_frame
     builds RobotState via from_dict, which sets tensors via setattr AFTER
     __post_init__ runs -- bypassing RobotState's own finiteness assertion. A
     NaN-poisoned .pt clip would otherwise load silently."""
     pos_finite = bool(torch.isfinite(rigid_body_pos).all())
     rot_finite = bool(torch.isfinite(rigid_body_rot).all())
     dof_finite = bool(torch.isfinite(dof_pos).all())
+    lrs_finite = local_rigid_body_rot is None or bool(torch.isfinite(local_rigid_body_rot).all())
+    decoded_finite = decoded_dof_pos is None or bool(torch.isfinite(decoded_dof_pos).all())
 
     return CheckResult(
         name="finite_motion_data",
-        passed=pos_finite and rot_finite and dof_finite,
+        passed=pos_finite and rot_finite and dof_finite and lrs_finite and decoded_finite,
         backend="none",
         evidence={
             "rigid_body_pos_finite": pos_finite,
             "rigid_body_rot_finite": rot_finite,
             "dof_pos_finite": dof_finite,
+            "lrs_finite": lrs_finite,
+            "decoded_dof_pos_finite": decoded_finite,
+        },
+        threshold={},
+    )
+
+
+def reference_contacts_present(reference_contacts: torch.Tensor | None) -> CheckResult:
+    """MotionLib discards all-zero contact tensors; admission must fail closed."""
+    present = reference_contacts is not None
+    return CheckResult(
+        name="reference_contacts_present",
+        passed=present,
+        backend="none",
+        evidence={
+            "reason": None if present else "MotionLib contacts missing or discarded (all-zero)"
         },
         threshold={},
     )
