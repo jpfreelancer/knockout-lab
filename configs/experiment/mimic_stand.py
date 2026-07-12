@@ -5,6 +5,11 @@ only SELECTS. Genesis sim params: fps=60, decimation=2, substeps=2 (soma23
 robot_config default -- not restated here)."""
 from __future__ import annotations
 
+import argparse
+
+import numpy as np
+from protomotions.components.terrains.config import TerrainConfig
+
 from examples.experiments.mimic.mlp import (
     agent_config,
     apply_inference_overrides,
@@ -12,10 +17,17 @@ from examples.experiments.mimic.mlp import (
     env_config,
     motion_lib_config,
     scene_lib_config,
-    terrain_config,
 )
 
 from knockout.eval.gate_profiles import get_profile
+from knockout.protomotions_ext.genesis_runtime import apply_genesis_integration_shims
+
+apply_genesis_integration_shims()
+
+
+def terrain_config(args: argparse.Namespace) -> TerrainConfig:
+    """Flat terrain with array-like proportions (Genesis .sum() upstream bug)."""
+    return TerrainConfig(terrain_proportions=np.array(TerrainConfig().terrain_proportions))
 
 GATE_PROFILE = "stand_readiness_v1"
 SHORT_PROBE_EPOCHS = get_profile(GATE_PROFILE).short_probe_epochs

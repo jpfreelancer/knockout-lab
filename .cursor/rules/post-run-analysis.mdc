@@ -10,11 +10,11 @@ Senior ML engineer reading a completed run (Mimic/AMP/ASE/MaskedMimic on Genesis
 
 ## 1. Read the data — in order, every claim grounded in a metric
 
-1. **Primary metric — motion-tracking quality**, trajectory not snapshot. Mimic: pose-tracking error. AMP/ASE: style+task balance. **`ep_len` is a health signal, NOT the objective.** (Confirm exact ProtoMotions logging keys; don't assume bespoke names.)
-2. **Termination distribution** — contact / height backstop / timeout.
-3. **Critic health** — `explained_variance` ≥ ~0.85 (not raw `value_loss`).
-4. **Reward-component balance** — Mimic: per-body tracking error (which joints dominate). AMP: discriminator vs task share + discriminator accuracy (collapse if stuck near 0/1). ASE: latent diversity; does latent conditioning actually change behavior?
-5. **Optimizer** — per-dim (max) KL not mean; `action_std` (σ-creep). NOTE: ProtoMotions PPO schedule ≠ rsl-rl — old adaptive-KL / LR-floor reads do NOT transfer; re-derive against actual logged metrics.
+1. **Primary metric — motion-tracking quality**, trajectory not snapshot. Mimic: exact keys `eval/gt_error/mean` (auxiliaries `eval/gr_error/mean`, `eval/max_joint_error/mean`, `eval/success_rate`). AMP/ASE: confirm style/task keys for that recipe. **`info/episode_length` is a health signal, NOT the objective.** Metrics live in TensorBoard under the run's `lightning_logs/` (no `metrics.jsonl`). `eval/*` appears only on eval epochs (`eval_metrics_every`); if missing, run post-hoc `tools/eval/eval_checkpoint.py` before judging tracking.
+2. **Termination distribution** — only if the run logs identifiable termination tags; if absent, say so and do not invent a split.
+3. **Critic health** — TB key `critic/explained_variance`. Analysis healthy band ≈ ≥0.85; gate floor is `GateProfile.explained_variance_min` (currently 0.30, underived) — do not conflate the two.
+4. **Reward-component balance** — Mimic: prefer `eval/*` error anatomy on eval cadence; `env/scaled_r/*` are reward-share, not per-body error. AMP/ASE: discriminator vs task + accuracy.
+5. **Optimizer** — mean KL only is logged (`actor/approx_kl`, `actor/kl`). **Per-dim max KL is not available** on vendored ProtoMotions without a tracked extension — do not drive decisions on it. σ-creep: `actor/std_mean` trajectory when logged. ProtoMotions PPO schedule ≠ rsl-rl.
 
 **Data discipline (non-negotiable):**
 - Read the **slope across iters AND runs**, never a snapshot.
@@ -42,10 +42,11 @@ The default failure is tuning a local knob while the approach is flat. Before an
 |---|---|---|---|
 | Rise-then-collapse, EV healthy | tracking peaks then degrades; critic fine | obs gap / clip-tracking | tune optimizer |
 | Rise-then-collapse, EV collapses | tracking + EV fall together | critic / value-norm / capacity | retune reward — PopArt-style, check return scale |
-| Never lifts off baseline | flat at topple baseline from start | physics/control/rig bug | anything before the probe suite |
+| Never lifts off baseline | flat at topple baseline from start | physics/control/rig bug | anything before pre-training faithfulness gates + post-training tracking/visual |
 | Hard ceiling, invariant to knobs | same plateau across N runs | wrong layer | local tuning — run reference to isolate |
-| kl_max_dim blowup | per-dim KL high, mean moderate | concentrated advantage, no per-dim cap | trust mean KL — cap grad / reduce epochs |
-| σ-creep | action_std drifts up monotonically | weak discriminating gradient | ignore — strengthen tracking signal / check clip reachable |
+| kl_max_dim blowup (unavailable) | would need per-dim KL | concentrated advantage | trust mean KL alone — requires instrumentation first |
+| σ-creep | `actor/std_mean` drifts up monotonically (when logged) | weak discriminating gradient | ignore — strengthen tracking signal / check clip reachable |
+| Survival without tracking | `info/episode_length` rises; `eval/gt_error/mean` flat/high; `env/scaled_r/gt_rew_mean` flat | degenerate optimum (farms length, not pose) | tune optimizer or reward coefs |
 
 **Imitation modes (new for this stack — no hard-won lessons yet; build the ledger here):** clip unreachable (tracking error floors high — a clip-validity replay should have caught it) · AMP discriminator collapse (style reward saturates near 0/1) · ASE latent collapse (latent conditioning doesn't change behavior) · MaskedMimic distillation gap (student worse than expert on a skill subset).
 

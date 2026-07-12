@@ -39,6 +39,12 @@ Pre-run mechanics for the ProtoMotions imitation stack: eliminate obvious failur
 
 ProtoMotions short rollout (no full training); confirm green before the full cycle.
 
+## 2.1 Run artifact paths (non-negotiable)
+
+**All training run outputs live under `runs/<experiment_name>/`** — checkpoints, `resolved_configs.pt`, TensorBoard event files, `train.log`, motion digests. **Never store run logs or training artifacts inside `third_party/`** (vendored checkout must stay pristine and gitignored-artifact-free).
+
+ProtoMotions `train_agent.py` hardcodes `results/<experiment_name>` relative to its cwd; launchers must **symlink** `third_party/ProtoMotions/results/<experiment_name>` → `runs/<experiment_name>` before starting training so the vendored path is never the real write target.
+
 ## 3. Ledger entry — after every run
 
 One run-log row (**Run | Change | Key result | Verdict**) + one Decisions entry (3–5 bullets: confirmed root cause, what was ruled out, next-run decision).

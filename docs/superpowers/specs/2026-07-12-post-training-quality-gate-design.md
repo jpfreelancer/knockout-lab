@@ -55,43 +55,24 @@ therefore appear only on eval epochs, not every epoch.
   PPO update loop. Since "no vendor edits" is a hard rule, per-dim KL would have to be computed in
   a tracked callback/extension, not by editing `agents/ppo/agent.py`.
 
-## Open questions (must resolve before/with run #1 — not guessable now)
+## Open questions — resolved 2026-07-12
 
-1. **Metric persistence mechanism.** Add a lightweight JSONL logger callback (cleanest, one
-   tracked file, no external dep) vs. parse TB event files (brittle, tag-name coupling) vs. wandb
-   API (adds a network/service dep). *Leaning:* JSONL callback in `knockout/protomotions_ext/`,
-   wired as a Fabric logger — but confirm ProtoMotions' logger-registration seam first.
-2. **Baseline artifact shape + bootstrap.** What exactly is pinned after an accepted run (best
-   `eval/gt_error/mean`, EV band, success_rate, `actor/std_mean` band, termination split?) and
-   where does it live (`runs/eval/baselines/<gate_version>.json`?). Run #1 has no baseline → the
-   gate must run in an "establish baseline" mode that only checks absolute floors + slope.
-3. **`kl_max_per_dim` — keep or drop.** Is concentrated-gradient instability (lessons 6.11/5.9) a
-   real risk for plain-PPO Mimic on soma23, worth a tracked per-dim-KL extension? Or drop the
-   field until a run shows mean-KL-healthy-but-collapsing behavior? *Leaning:* drop from the v1
-   gate, re-add only if a collapse appears — no speculative instrumentation.
-4. **Pass/fail vs advisory on the short probe.** The short probe (150 epochs) may be too short for
-   `eval/gt_error` to cross an absolute bar. Is the short-probe gate "not regressing / slope
-   negative" (advisory) while the full run is the hard gate? (Matches protocol Stage-2 vs Stage-3
-   intent.)
-5. **Absolute thresholds for run #1.** `explained_variance_min=0.30`, `action_std_drift_max=0.50`
-   are declared but underived. Confirm/re-derive against run #1's first stable epochs (the same
-   discipline the audit applied to the retired rig thresholds) before they hard-block.
+Resolved in `2026-07-12-stand-probe-followups-design.md` after run
+`stand_short_probe_idle_loop_v1` existed. Summary:
 
-## Task skeleton (to expand into a full plan AFTER run #1 exists)
+1. **Persistence:** TensorBoard parse under `lightning_logs/` (no JSONL in v1).
+2. **Baseline:** establish-baseline mode for run #1; pin
+   `runs/eval/baselines/<gate_version>.json` only on accept.
+3. **`kl_max_per_dim`:** drop from v1 gate checks (not logged by vendored PPO).
+4. **Short probe:** advisory; full-run gate later is hard.
+5. **Absolute thresholds:** re-check against this run’s TB after post-hoc
+   deterministic eval; do not invent new coefs.
 
-1. JSONL metrics logger callback (`knockout/protomotions_ext/`) + test that it captures the
-   verified keys from a synthetic `log_dict`.
-2. `GateProfile`-driven evaluator: read a run's metric history → `SuiteResult` with per-field
-   pass/fail. TDD with a fixture metric file (corrupt-first: a regressing run must fail loud).
-3. Baseline artifact writer/reader + "establish baseline" mode for run #1.
-4. Wire the evaluator into `launch_stand_short_probe` (advisory) and a full-run post-gate (hard).
-5. Reconcile `ppo_diagnostics.py` (`action_std` is logged as `actor/std_mean`; resolve
-   `kl_max_per_dim`).
-6. Update `eval-gates-catalog.md` (mark the training-quality gate built) + protocol rule.
+## Task skeleton — superseded
 
-## Why this is a spec, not yet a bite-sized plan
+Implementation tasks live in `2026-07-12-stand-probe-followups-design.md`
+(Phase A close-run, Phase B launcher + TB gate). The JSONL-logger skeleton
+below is obsolete given OQ1 → TB parse.
 
-The writing-plans skill forbids placeholder steps. Tasks 2–4 above cannot be written to that bar
-without (a) the chosen persistence mechanism (OQ1) and (b) a real metric file from run #1 to
-fixture against and to pin the baseline (OQ2, OQ5). This spec de-risks all the *discoverable*
-unknowns now (keys, persistence, the per-dim-KL gap) so the post-run plan is mechanical.
+~~1. JSONL metrics logger callback…~~ → TB parser instead.
+~~2–6~~ → see follow-ups design Implementation order.

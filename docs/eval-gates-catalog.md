@@ -16,12 +16,13 @@ Naming note: per `.claude/rules/clean-code.md` and `CLAUDE.md`, gates are named 
 | **Clip-admission — data-correctness** | Motion supply data is not corrupt | Finite motion data, bone-length invariant, load-fidelity (orientation-space), reference-contacts present, left/right handedness | Once per clip-set |
 | **Config-wired check** | Changed knob actually loaded | Present in `resolved_configs.pt` (resume ignores `--overrides`) | Every run |
 
-## Post-training gates (active; training-quality evaluator planned after run #1)
+## Post-training gates (active)
 
 | Name | Purpose | Pass signal | Runs when |
 |---|---|---|---|
-| **Training-quality metrics** | Policy actually learned | Motion-tracking error vs baseline, `explained_variance ≥ min`, `kl_max_per_dim ≤ cap`, `action_std` drift ≤ cap | Short probe + full run |
-| **Visual gate** | Behavior is real, not a metric artifact | Rendered rollout looks right | Full run (mandatory) |
+| **Training-quality metrics** | Policy actually learned | TB parse (`critic/explained_variance`, `actor/std_mean` drift when logged) + `eval/gt_error/mean` from TB or post-hoc `tools/eval/eval_checkpoint.py`; advisory on short probe | Short probe + full run (`tools/eval/check_training_quality.py`) |
+| **Deterministic checkpoint eval** | Deployable-policy tracking when in-run `eval/*` absent | `eval/gt_error/mean`, `eval/success_rate` via MimicEvaluator (`tools/eval/eval_checkpoint.py`) | Post-training when `eval_metrics_every` exceeds run length |
+| **Policy visual** | Behavior is real, not a metric artifact | MuJoCo oracle front+side from deterministic rollout (`tools/eval/render_policy.py`) | Post-training (mandatory before ledger close) |
 | **ONNX/inference parity** | Shipped policy equals trained actor | Outputs agree within tolerance | At ONNX export |
 | **Contact-match reward guard** | Contact-match term inert without reference contacts | Zero with no error on zero-contact clip | At export / eval |
 
