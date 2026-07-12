@@ -48,6 +48,7 @@ def run_clip_admission(
     device: str = "cuda",
     run_root: Path | None = None,
     motion_id: int = 0,
+    gate_version: str | None = None,
 ) -> tuple[SuiteResult, ClipReplay | None]:
     """Returns the suite result alongside the Genesis-replayed ClipReplay (or
     None if a check failed before replay ran, e.g. finite_motion_data) --
@@ -65,7 +66,17 @@ def run_clip_admission(
 
     result = SuiteResult(suite_name="clip_admission")
     replay: ClipReplay | None = None
-    session = GenesisEvalSession(motion_file=motion_file, device=device, motion_id=motion_id)
+    from knockout.motion.provenance import read_provenance
+
+    has_provenance = read_provenance(motion_file) is not None
+    session = GenesisEvalSession(
+        motion_file=motion_file,
+        device=device,
+        motion_id=motion_id,
+        gate_version=gate_version,
+        allow_legacy_runtime=not has_provenance,
+        require_admission_passed=False,
+    )
     session.setup()
 
     try:

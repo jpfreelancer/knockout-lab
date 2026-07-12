@@ -19,7 +19,10 @@ def main() -> int:
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
 
-    session = GenesisEvalSession(motion_file=args.motion_file, device=args.device, motion_id=args.motion_index)
+    session = GenesisEvalSession(
+        motion_file=args.motion_file, device=args.device, motion_id=args.motion_index,
+        allow_legacy_runtime=True,
+    )
     session.setup()
     try:
         replay = session.replay_motion(motion_id=args.motion_index)

@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-
 # Genesis's own OSMesa/EGL offscreen renderer fails on this WSL2 setup unless
 # this is set before any Genesis scene build (CLAUDE.md WSL2 headless-render
 # gotcha). Set once here, at harness import time, so every caller (tests and
@@ -44,7 +43,9 @@ from protomotions.utils.component_builder import build_all_components
 
 from configs.robot.soma23 import mjcf_path_from_robot_config, soma23_robot_config
 
+from knockout.eval.gate_profiles import get_profile
 from knockout.eval.soma23_motion import apply_soma23_left_x_sign_correction
+from knockout.motion.factory import CorrectionMode, load_training_motion_lib
 
 def _patch_genesis_contact_buf_return_type() -> None:
     """GenesisSimulator._get_simulator_bodies_contact_buf (vendored, pristine,
@@ -102,6 +103,9 @@ class GenesisEvalSession:
         device: str = "cuda",
         experiment_name: str = "eval",
         motion_id: int | None = None,
+        gate_version: str | None = None,
+        allow_legacy_runtime: bool = False,
+        require_admission_passed: bool = True,
     ):
         # GenesisSimulator.__init__ (vendored) unconditionally calls
         # gs.init(backend=gs.gpu) -- there is no CPU backend for Genesis in
@@ -124,12 +128,28 @@ class GenesisEvalSession:
         # that is NOT evidence the harness was forcing the right motion.
         # See docs/superpowers/specs/2026-07-10-clip-admission-gate-results.md.
         self.motion_id = motion_id
+        self.gate_version = gate_version or get_profile("stand_readiness_v1").gate_version
+        self.allow_legacy_runtime = allow_legacy_runtime
+        self.require_admission_passed = require_admission_passed
+        self.correction_mode: CorrectionMode | None = None
+        self._preflighted_lib = None
         self.env: BaseEnv | None = None
         self.kinematic_info: KinematicInfo | None = None
         self.dof_index: dict[str, int] = {}
         self.body_index: dict[str, int] = {}
 
     def setup(self) -> None:
+        if self.motion_file is not None:
+            robot_cfg_names = soma23_robot_config().kinematic_info.dof_names
+            self._preflighted_lib, self.correction_mode = load_training_motion_lib(
+                self.motion_file,
+                list(robot_cfg_names),
+                device=self.device,
+                gate_version=self.gate_version,
+                allow_legacy_runtime=self.allow_legacy_runtime,
+                require_admission_passed=self.require_admission_passed,
+            )
+
         _patch_genesis_contact_buf_return_type()
         robot_cfg = soma23_robot_config()
         sim_cfg = build_simulator_config(
@@ -173,9 +193,10 @@ class GenesisEvalSession:
             robot_config=robot_cfg,
             device=self.device,
         )
-        apply_soma23_left_x_sign_correction(
-            components["motion_lib"], robot_cfg.kinematic_info.dof_names
-        )
+        if self.motion_file is not None and self.correction_mode is CorrectionMode.RUNTIME_ADAPTER:
+            apply_soma23_left_x_sign_correction(
+                components["motion_lib"], robot_cfg.kinematic_info.dof_names
+            )
 
         self.env = BaseEnv(
             config=env_cfg,

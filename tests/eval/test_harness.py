@@ -9,7 +9,7 @@ from tests.eval.conftest import make_soma23_standing_motion_pt, make_soma23_two_
 
 def test_genesis_eval_session_builds_and_asserts_backend(tmp_path):
     motion_file = make_soma23_standing_motion_pt(tmp_path)
-    session = GenesisEvalSession(motion_file=motion_file)
+    session = GenesisEvalSession(motion_file=motion_file, allow_legacy_runtime=True)
 
     session.setup()
 
@@ -23,7 +23,7 @@ def test_genesis_eval_session_builds_and_asserts_backend(tmp_path):
 
 def test_replay_motion_returns_one_frame_per_motion_frame(tmp_path):
     motion_file = make_soma23_standing_motion_pt(tmp_path, num_frames=5)
-    session = GenesisEvalSession(motion_file=motion_file)
+    session = GenesisEvalSession(motion_file=motion_file, allow_legacy_runtime=True)
     session.setup()
 
     try:
@@ -40,7 +40,7 @@ def test_replay_motion_returns_one_frame_per_motion_frame(tmp_path):
 
 def test_replay_motion_times_are_monotonic_and_cover_each_frame(tmp_path):
     motion_file = make_soma23_standing_motion_pt(tmp_path, num_frames=8)
-    session = GenesisEvalSession(motion_file=motion_file, motion_id=0)
+    session = GenesisEvalSession(motion_file=motion_file, motion_id=0, allow_legacy_runtime=True)
     session.setup()
     try:
         replay = session.replay_motion(motion_id=0)
@@ -58,7 +58,7 @@ def test_replay_motion_times_are_monotonic_and_cover_each_frame(tmp_path):
 
 def test_replay_motion_keeps_pinned_motion_id(tmp_path):
     motion_file = make_soma23_two_motion_pt(tmp_path, num_frames=6)
-    session = GenesisEvalSession(motion_file=motion_file, motion_id=1)
+    session = GenesisEvalSession(motion_file=motion_file, motion_id=1, allow_legacy_runtime=True)
     session.setup()
     try:
         assert int(session.env.motion_manager.motion_ids[0].item()) == 1
@@ -71,6 +71,6 @@ def test_replay_motion_keeps_pinned_motion_id(tmp_path):
 
 def test_multi_motion_library_requires_motion_id(tmp_path):
     motion_file = make_soma23_two_motion_pt(tmp_path)
-    session = GenesisEvalSession(motion_file=motion_file, motion_id=None)
+    session = GenesisEvalSession(motion_file=motion_file, motion_id=None, allow_legacy_runtime=True)
     with pytest.raises(ValueError, match="motion_id"):
         session.setup()
