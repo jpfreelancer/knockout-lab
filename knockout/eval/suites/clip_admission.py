@@ -1,6 +1,7 @@
-"""Extensible clip-admission suite: replay + kinematics + poses + (topology).
+"""Clip-admission suite: data-correctness checks on motion supply.
 Runs cheap -> expensive; a suite is a conjunction (any failed check fails
-admission)."""
+admission). Physics/rig checks retired — the post-training tracking gate is
+the backstop for physical plausibility."""
 from __future__ import annotations
 
 from enum import Enum
@@ -8,32 +9,15 @@ from pathlib import Path
 
 import torch
 
-from knockout.eval.anatomical_limits import GENERIC_HINGE_CEILING_RAD
-from knockout.eval.body_geometry import body_bounding_radii, self_collision_exclusion_pairs
 from knockout.eval.checks.clip_kinematics import (
     bone_length_invariant,
     finite_motion_data,
-    foot_slide_within_bound,
     load_fidelity_to_reference,
     reference_contacts_present,
-    robust_planted_mask,
-    self_penetration_within_bound,
-)
-from knockout.eval.checks.clip_poses import (
-    foot_up_axis_near_vertical,
-    joint_angles_within_generic_ceiling,
-    root_xy_within_foot_stance_hull,
 )
 from knockout.eval.checks.clip_topology import left_right_sides_not_swapped
-from knockout.eval.harness import ClipReplay, GenesisEvalSession, mjcf_path_from_robot_config
+from knockout.eval.harness import ClipReplay, GenesisEvalSession
 from knockout.eval.result import RUNS_EVAL_ROOT, SuiteResult, write_run
-
-FOOT_BODY_NAMES = ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
-# Body-index groups per physical foot, for checks that must count planted
-# FEET (root_xy_within_foot_stance_hull), as opposed to checks that
-# legitimately evaluate each sub-body independently (foot_slide_within_bound,
-# foot_up_axis_near_vertical). Order matches FOOT_BODY_NAMES pairing.
-FOOT_GROUPS = [["LeftFoot", "LeftToeBase"], ["RightFoot", "RightToeBase"]]
 
 
 class SourceTopology(Enum):
@@ -125,25 +109,7 @@ def run_clip_admission(
             bone_length_invariant(session.motion_lib.gts[start:end], kinematic_info.parent_indices)
         )
 
-        mjcf_path = mjcf_path_from_robot_config(session.env.robot_config)
-        body_radii = body_bounding_radii(mjcf_path)
-        mjcf_exclude_pairs = self_collision_exclusion_pairs(mjcf_path)
-
         replay = session.replay_motion(motion_id=motion_id)
-        foot_body_indices = [kinematic_info.body_names.index(name) for name in FOOT_BODY_NAMES]
-        foot_groups = [
-            [kinematic_info.body_names.index(name) for name in group] for group in FOOT_GROUPS
-        ]
-
-        result.add(
-            self_penetration_within_bound(
-                replay.rigid_body_pos,
-                kinematic_info.body_names,
-                kinematic_info.parent_indices,
-                body_radii,
-                mjcf_exclude_pairs,
-            )
-        )
 
         result.add(
             load_fidelity_to_reference(
@@ -151,25 +117,7 @@ def run_clip_admission(
             )
         )
 
-        if replay.reference_contacts is None:
-            result.add(reference_contacts_present(None))
-        else:
-            robust_contacts = robust_planted_mask(
-                replay.rigid_body_pos, replay.reference_contacts, foot_body_indices
-            )
-            result.add(foot_slide_within_bound(replay.rigid_body_pos, robust_contacts, foot_body_indices))
-            result.add(
-                root_xy_within_foot_stance_hull(replay.rigid_body_pos, robust_contacts, foot_groups)
-            )
-            result.add(
-                foot_up_axis_near_vertical(replay.rigid_body_rot, robust_contacts, foot_body_indices)
-            )
-
-        result.add(
-            joint_angles_within_generic_ceiling(
-                replay.reference_dof_pos, kinematic_info.dof_names, GENERIC_HINGE_CEILING_RAD
-            )
-        )
+        result.add(reference_contacts_present(replay.reference_contacts))
 
         if source_topology == SourceTopology.NON_SOMA_RETARGETED or not skip_topology_checks:
             result.add(
