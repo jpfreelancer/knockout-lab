@@ -63,9 +63,9 @@ flowchart TD
     H --> P{"ONNX / inference<br/>parity gate"}
     P --> I["→ game server (out of scope)"]
 
-    subgraph ladder ["What each 'gate ladder + probe suite' expands to (cheap → expensive; fail = hard stop)"]
+    subgraph ladder ["Two-bucket gate model (fail = hard stop)"]
       direction LR
-      L1["clip replay"] --> L2["zero-action /<br/>Stage-1 probe suite<br/>(equilibrium, stability,<br/>torque, render)"] --> L3["short probe run"] --> L4["full run"]
+      L1["pre-training:<br/>config-wired · obs-faithfulness ·<br/>clip-admission (data-correctness)"] --> L3["short probe run<br/>(post-training quality)"] --> L4["full run<br/>(post-training quality + visual)"]
     end
 
     GL1 -.->|"each checkpoint =" | ladder
@@ -76,7 +76,7 @@ flowchart TD
     end
 ```
 
-Everything up to and including the ONNX box is this document; the training + export stages all run in **ProtoMotions on Genesis**. Two gate shapes appear: **diamonds** (`{...}`) are suite gates — obs-faithfulness (rig), clip-admission (motion supply), and ONNX/inference parity (export); **hexagons** (`{{...}}`) are the **per-stage gate ladder + probe suite** that every training stage must clear before the next begins. The bottom legend shows what each hexagon expands to (clip replay → zero-action/Stage-1 probe suite → short probe run → full run). Clip-admission is only the most visible gate — **§10 catalogs the full set of gate families.** Every gate **runs on Genesis, asserts the backend, and eliminates failure rather than predicting success** — and clip-admission itself must first be made trustworthy (§5).
+Everything up to and including the ONNX box is this document; the training + export stages all run in **ProtoMotions on Genesis**. Two gate shapes appear: **diamonds** (`{...}`) are suite gates — obs-faithfulness (rig), clip-admission (motion supply), and ONNX/inference parity (export); **hexagons** (`{{...}}`) are the **per-stage gate ladder** that every training stage must clear before the next begins. The bottom legend shows the **two-bucket gate model** (see §10): **pre-training** faithfulness gates (config-wired · obs-faithfulness · clip-admission data-correctness) → train → **post-training** gates (training-quality metrics + visual). The rig/pose/physics premise-checks that used to sit between were retired (audit `2026-07-12-stage1-gate-suite-audit.md`): the tracking-quality metric is the universal backstop — a bad rig/pose/physics shows up as bad tracking, so a separate physics premise-check is redundant. Every gate **runs on Genesis, asserts the backend, and eliminates failure rather than predicting success** — and clip-admission itself must first be made trustworthy (§5).
 
 ---
 
@@ -233,20 +233,40 @@ Admission **eliminates failure; it never predicts success.** A clean kinematic r
 
 ## 10. Gates — the full picture
 
-Clip-admission (§5) is one of **several gate families**. They divide by *what* they protect, and they run at different points in the pipeline. The catalog of record is `docs/eval-gates-catalog.md` — rebuilt against `soma23`, carrying forward each past pitfall (notably: *a gate that checks a projection or magnitude is blind to the orthogonal orientation/direction* — the failure mode behind several of these).
+Gates divide into **two buckets** by *when* they can run, and by *what* they protect (audit
+`2026-07-12-stage1-gate-suite-audit.md`). The catalog of record is `docs/eval-gates-catalog.md`.
+
+**Design principle — the tracking-quality metric is the universal backstop.** A bad rig, pose,
+or physics manifests as bad motion-tracking, so the post-training tracking gate already catches
+it. Separate rig/pose/physics *premise-checks* are therefore redundant and were **retired**. Only
+gates that catch what the tracking metric *cannot self-detect* — a corrupt observation or a
+corrupt clip — are additionally required (pre-training).
+
+**Pre-training gates** (validate inputs/setup before spending training compute):
 
 | Gate family | Protects | Runs when | Representative checks |
 |---|---|---|---|
-| **Obs-faithfulness** (`suites/obs_faithfulness.py`) | The env/rig wiring is correct before *any* training | Once per rig/env change, before training | quaternion-converted-once (wxyz↔xyzw), DOF-channel order matches `KinematicInfo`, projected-gravity reflects forced tilt, post-reset contact non-zero, contact buffer common-ordered |
-| **Clip-admission** (`suites/clip_admission.py`, §5) | Motion supply — a clip sits correctly on the rig | Per clip, before it enters training | finite, bone-length invariant, self-penetration, load-fidelity, foot-slide, stance-hull, foot-flatness, joint ceiling, left/right handedness |
-| **Stage-1 probe suite** | The rig is physically sane before spending compute | Before every training launch (<5 min) | zero-action equilibrium hold (gate on *lean* over the window, not CoM at t=0), bounded random-action stability (no NaN/Inf), joint-limit clamp, torque saturation, contact-force noise floor, default-pose render, foot collision geometry |
-| **Stance/pose gates** (run-history) | A stance is reachable *and* holdable, not just projected-flat | When validating balance/combat stances | reachability (support-polygon from *ground-height* corners only), stabilizability (empirical Genesis hold, cross-checked vs analytic LQR — trust the backend), sole-flatness (contact normal ≈ vertical), pose-sanity (signed knee-flex direction, not magnitude) |
+| **Obs-faithfulness** (`suites/obs_faithfulness.py`) | The env/rig wiring is correct before *any* training | Once per rig/env change | quaternion-converted-once (wxyz↔xyzw), DOF-channel order matches `KinematicInfo`, projected-gravity reflects forced tilt, post-reset contact non-zero, contact buffer common-ordered |
+| **Clip-admission — data-correctness** (`suites/clip_admission.py`, §5) | Motion supply — the clip *data* is not corrupt | Per clip-set, before it enters training | finite motion data, bone-length invariant, load-fidelity (orientation-space), reference-contacts present, left/right handedness. *(Physics checks — self-penetration, foot-slide, stance-hull, sole-flatness, joint ceiling — retired: redundant to the tracking backstop.)* |
+| **Config-wired** (`launch_stand_short_probe.py`) | The changed knob actually loaded | Every run | present in `resolved_configs.pt` (resume ignores `--overrides`) |
+
+**Post-training gates** (require run metrics — answer "did the policy actually learn?"):
+
+| Gate family | Protects | Runs when | Representative checks |
+|---|---|---|---|
+| **Training-quality metrics** *(evaluator not yet built — separate plan after run #1)* | The policy actually learned | Short probe + full run | motion-tracking error vs baseline, `explained_variance ≥ min`, `kl_max_per_dim ≤ cap`, `action_std` drift ≤ cap |
+| **Visual gate** | The behavior is real, not a metric artifact | Full run (mandatory) | rendered rollout looks right — never substituted by a green metric |
 | **Export parity** | The shipped policy equals the trained one | At ONNX export (Stage F) | ONNX/inference parity (outputs agree within tol), contact-match reward guard |
 
-**And every training stage runs behind the gate ladder** — cheap → expensive, a failed rung is a hard stop with a recorded verdict, never worked around silently (`training-execution-protocols.md`; `CLAUDE.md` rule 4):
+**Retired (audit 2026-07-12):** the Stage-1 zero-action rig probe suite and the stance/pose
+premise-checks (reachability, stabilizability, sole-flatness, pose-sanity). Their *pitfall*
+knowledge is retained in `eval-gates-catalog.md` in case a stance gate is ever rebuilt.
+
+**The gate ladder** — a failed bucket is a hard stop with a recorded verdict, never worked
+around silently (`training-execution-protocols.md`; `CLAUDE.md` rule 4):
 
 ```
-clip replay  →  zero-action / checkpoint probe  →  short probe run  →  full run
+pre-training (inputs faithful?)  →  train  →  post-training (did it learn? + does the video look right?)
 ```
 
 **Rules that apply to all gates:**
