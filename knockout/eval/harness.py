@@ -3,10 +3,8 @@ knockout/eval that touches the Genesis backend directly. Every check binds
 simulator state by name via KinematicInfo, never by position."""
 from __future__ import annotations
 
-import contextlib
 import os
 from dataclasses import dataclass
-from pathlib import Path
 
 # Genesis's own OSMesa/EGL offscreen renderer fails on this WSL2 setup unless
 # this is set before any Genesis scene build (CLAUDE.md WSL2 headless-render
@@ -33,8 +31,6 @@ from protomotions.envs.base_env.config import EnvConfig
 from protomotions.envs.base_env.env import BaseEnv
 from protomotions.envs.control.kinematic_replay_control import KinematicReplayControlConfig
 from protomotions.envs.motion_manager.config import MimicMotionManagerConfig
-from protomotions.robot_configs.base import RobotConfig
-from protomotions.robot_configs.factory import robot_config as _build_robot_config
 from protomotions.simulator.base_simulator.simulator_state import (
     ResetState,
     RobotState,
@@ -45,7 +41,11 @@ from protomotions.simulator.genesis.simulator import GenesisSimulator
 from protomotions.utils.component_builder import build_all_components
 
 
+from configs.robot.soma23 import mjcf_path_from_robot_config, soma23_robot_config
+
+from knockout.eval.gate_profiles import get_profile
 from knockout.eval.soma23_motion import apply_soma23_left_x_sign_correction
+from knockout.motion.factory import CorrectionMode, load_training_motion_lib
 
 def _patch_genesis_contact_buf_return_type() -> None:
     """GenesisSimulator._get_simulator_bodies_contact_buf (vendored, pristine,
@@ -81,57 +81,6 @@ def _patch_genesis_contact_buf_return_type() -> None:
     GenesisSimulator._contact_buf_return_type_patched = True
 
 
-@contextlib.contextmanager
-def _protomotions_package_root_cwd():
-    """RobotConfig.__post_init__ (third_party/ProtoMotions/protomotions/robot_configs/base.py)
-    resolves its MJCF asset path via RobotAssetConfig.asset_root, a relative
-    string ("protomotions/data/assets") resolved against the process's
-    current working directory -- not the installed package's own location.
-    Temporarily cd's into the ProtoMotions checkout root, derived from
-    protomotions.__file__ (never a hardcoded path), so RobotConfig
-    construction succeeds regardless of the caller's cwd. Restores the
-    original cwd even on error."""
-    import protomotions
-
-    protomotions_root = Path(protomotions.__file__).resolve().parent.parent
-    previous_cwd = os.getcwd()
-    os.chdir(protomotions_root)
-    try:
-        yield
-    finally:
-        os.chdir(previous_cwd)
-
-
-def soma23_robot_config(**updates) -> RobotConfig:
-    """The single place knockout/eval constructs a soma23 RobotConfig.
-
-    Two cwd-dependent asset lookups exist in the vendored checkout: (1)
-    RobotConfig.__post_init__ parses the MJCF for KinematicInfo immediately
-    at construction time, and (2) GenesisSimulator separately re-resolves
-    robot_config.asset.asset_root/asset_file_name when it later loads the
-    same MJCF into the physics scene. This function fixes both in one place:
-    it constructs the config inside the cwd-fix context manager (covers #1),
-    then rewrites asset_root to an absolute path (covers #2 and any other
-    later consumer, e.g. the MuJoCo render oracle), so the returned config is
-    safe to use regardless of the calling process's cwd from then on.
-    """
-    import protomotions
-
-    with _protomotions_package_root_cwd():
-        robot_cfg = _build_robot_config("soma23", **updates)
-
-    protomotions_root = Path(protomotions.__file__).resolve().parent.parent
-    robot_cfg.asset.asset_root = str(protomotions_root / robot_cfg.asset.asset_root)
-    return robot_cfg
-
-
-def mjcf_path_from_robot_config(robot_config: RobotConfig) -> str:
-    """The one place that joins RobotAssetConfig's root/file-name fields into
-    a path -- soma23_robot_config() already rewrites asset_root to an
-    absolute path, so this is safe regardless of the calling process's cwd."""
-    return os.path.join(robot_config.asset.asset_root, robot_config.asset.asset_file_name)
-
-
 @dataclass
 class ClipReplay:
     """A kinematically-replayed clip, one recorded frame per motion frame."""
@@ -154,6 +103,9 @@ class GenesisEvalSession:
         device: str = "cuda",
         experiment_name: str = "eval",
         motion_id: int | None = None,
+        gate_version: str | None = None,
+        allow_legacy_runtime: bool = False,
+        require_admission_passed: bool = True,
     ):
         # GenesisSimulator.__init__ (vendored) unconditionally calls
         # gs.init(backend=gs.gpu) -- there is no CPU backend for Genesis in
@@ -176,12 +128,28 @@ class GenesisEvalSession:
         # that is NOT evidence the harness was forcing the right motion.
         # See docs/superpowers/specs/2026-07-10-clip-admission-gate-results.md.
         self.motion_id = motion_id
+        self.gate_version = gate_version or get_profile("stand_readiness_v1").gate_version
+        self.allow_legacy_runtime = allow_legacy_runtime
+        self.require_admission_passed = require_admission_passed
+        self.correction_mode: CorrectionMode | None = None
+        self._preflighted_lib = None
         self.env: BaseEnv | None = None
         self.kinematic_info: KinematicInfo | None = None
         self.dof_index: dict[str, int] = {}
         self.body_index: dict[str, int] = {}
 
     def setup(self) -> None:
+        if self.motion_file is not None:
+            robot_cfg_names = soma23_robot_config().kinematic_info.dof_names
+            self._preflighted_lib, self.correction_mode = load_training_motion_lib(
+                self.motion_file,
+                list(robot_cfg_names),
+                device=self.device,
+                gate_version=self.gate_version,
+                allow_legacy_runtime=self.allow_legacy_runtime,
+                require_admission_passed=self.require_admission_passed,
+            )
+
         _patch_genesis_contact_buf_return_type()
         robot_cfg = soma23_robot_config()
         sim_cfg = build_simulator_config(
@@ -225,9 +193,10 @@ class GenesisEvalSession:
             robot_config=robot_cfg,
             device=self.device,
         )
-        apply_soma23_left_x_sign_correction(
-            components["motion_lib"], robot_cfg.kinematic_info.dof_names
-        )
+        if self.motion_file is not None and self.correction_mode is CorrectionMode.RUNTIME_ADAPTER:
+            apply_soma23_left_x_sign_correction(
+                components["motion_lib"], robot_cfg.kinematic_info.dof_names
+            )
 
         self.env = BaseEnv(
             config=env_cfg,

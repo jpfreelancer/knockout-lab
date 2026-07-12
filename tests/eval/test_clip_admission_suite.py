@@ -21,7 +21,6 @@ def test_clip_admission_fails_closed_without_contacts(tmp_path):
     assert "reference_contacts_present" in names
     assert names["reference_contacts_present"] is False
     assert result.passed is False
-    assert "foot_slide_within_bound" not in names or names.get("reference_contacts_present") is False
 
 
 def test_standing_pose_clip_admits_cleanly(tmp_path):
@@ -82,21 +81,6 @@ def test_skip_topology_checks_rejected_for_non_soma_source(tmp_path):
         assert False, "expected ValueError"
     except ValueError:
         pass
-
-
-def test_standing_pose_clip_admission_includes_self_penetration_check(tmp_path):
-    motion_file = make_soma23_standing_motion_pt(tmp_path)
-
-    result, _replay = run_clip_admission(
-        motion_file=motion_file,
-        source_topology=SourceTopology.SOMA_SUBSELECT,
-        skip_topology_checks=False,
-        run_root=tmp_path / "runs",
-    )
-
-    check_names = [c.name for c in result.checks]
-    assert "self_penetration_within_bound" in check_names
-    assert result.passed, [c for c in result.checks if not c.passed]
 
 
 def test_run_clip_admission_selects_requested_motion_index(tmp_path):

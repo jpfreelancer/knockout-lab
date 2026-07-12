@@ -10,7 +10,7 @@ import torch
 
 from protomotions.components.motion_lib import MotionLib
 
-_SOMA23_LEFT_X_DOF_NAMES: tuple[str, ...] = (
+SOMA23_LEFT_X_DOF_NAMES: tuple[str, ...] = (
     "LeftShoulder_x",
     "LeftArm_x",
     "LeftForeArm_x",
@@ -34,7 +34,7 @@ def apply_soma23_left_x_sign_correction(motion_lib: MotionLib, dof_names: list[s
         return
 
     idx = torch.tensor(
-        [dof_names.index(name) for name in _SOMA23_LEFT_X_DOF_NAMES],
+        [dof_names.index(name) for name in SOMA23_LEFT_X_DOF_NAMES],
         dtype=torch.long,
     )
 

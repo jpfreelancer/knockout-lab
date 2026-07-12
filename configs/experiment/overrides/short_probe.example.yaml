@@ -1,0 +1,5 @@
+# Immutable named override template for stand short-probe runs.
+# Copy per run; never edit the experiment module for a one-off launch.
+num_envs: 1024
+batch_size: 16384
+num_steps: 24

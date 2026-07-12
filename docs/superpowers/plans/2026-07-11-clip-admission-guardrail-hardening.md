@@ -24,6 +24,8 @@
 - **No vendored edits.** Monkeypatches / harness loops only.
 - **Sign fix stays.** `_apply_soma23_left_x_sign_correction` remains required for soma23 + BONES-SEED `lrs` clips.
 
+**Superseded by Phase 1 foundation (2026-07-11):** `knockout/motion/` now owns on-disk left-`_x` correction with digest-bound provenance and a shared `load_training_motion_lib` factory. Corrected artifacts must use the on-disk path (`CorrectionMode.ON_DISK`); the runtime adapter is bounded to known-uncorrected legacy digests via `allow_legacy_runtime=True` only. See `docs/superpowers/plans/2026-07-11-phase1-foundation-and-stand-readiness.md`.
+
 ---
 
 ## File map

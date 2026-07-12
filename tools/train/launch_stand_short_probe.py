@@ -1,0 +1,151 @@
+"""150-epoch stand short-probe launcher with fail-closed preflight."""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import torch
+
+from configs.experiment import mimic_stand as exp
+from configs.robot.soma23 import soma23_robot_config
+from knockout.eval.gate_profiles import get_profile
+from knockout.motion.factory import load_training_motion_lib
+from knockout.motion.provenance import sha256_of_file
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PROTO_ROOT = REPO_ROOT / "third_party" / "ProtoMotions"
+
+
+def assert_exact_epochs(
+    training_max_steps: int,
+    num_envs: int,
+    num_steps: int,
+    world_size: int,
+    expected: int,
+) -> None:
+    total_envs = num_envs * world_size
+    epochs = training_max_steps // total_envs // num_steps
+    assert epochs == expected, (
+        f"epochs mismatch: resolved {epochs}, expected {expected} "
+        f"(training_max_steps={training_max_steps}, num_envs={num_envs}, "
+        f"num_steps={num_steps}, world_size={world_size})"
+    )
+
+
+def _wire_train_output_to_runs(experiment_name: str) -> Path:
+    """ProtoMotions writes to results/<name> under PROTO_ROOT cwd; symlink that to runs/."""
+    run_dir = REPO_ROOT / "runs" / experiment_name
+    run_dir.mkdir(parents=True, exist_ok=True)
+    results_parent = PROTO_ROOT / "results"
+    results_parent.mkdir(parents=True, exist_ok=True)
+    link = results_parent / experiment_name
+    if link.is_symlink():
+        if link.resolve() != run_dir.resolve():
+            link.unlink()
+            link.symlink_to(run_dir, target_is_directory=True)
+    elif link.exists():
+        raise RuntimeError(
+            f"Training artifact path {link} already exists under third_party (not a symlink). "
+            f"Move or remove it; run outputs belong in {run_dir}."
+        )
+    else:
+        link.symlink_to(run_dir, target_is_directory=True)
+    return run_dir
+
+
+def _copy_override(override_path: Path, run_dir: Path) -> None:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    dest = run_dir / override_path.name
+    shutil.copy2(override_path, dest)
+    digest = sha256_of_file(str(dest))
+    (run_dir / f"{override_path.name}.sha256").write_text(digest)
+
+
+def build_train_overrides(*, training_max_steps: int, num_steps: int) -> list[str]:
+    return [
+        f"agent.training_max_steps={training_max_steps}",
+        f"agent.num_steps={num_steps}",
+    ]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Launch 150-epoch Mimic stand short probe.")
+    parser.add_argument("--stand-motion", required=True, help="Corrected stand MotionLib .pt")
+    parser.add_argument("--num-envs", type=int, default=1024)
+    parser.add_argument("--num-steps", type=int, default=32)
+    parser.add_argument("--batch-size", type=int, default=16384)
+    parser.add_argument("--world-size", type=int, default=1)
+    parser.add_argument("--experiment-name", default="stand_short_probe")
+    parser.add_argument("--override", type=Path, default=None)
+    parser.add_argument("--device", default="cuda")
+    args = parser.parse_args()
+
+    profile = get_profile(exp.GATE_PROFILE)
+    dof_names = list(soma23_robot_config().kinematic_info.dof_names)
+    load_training_motion_lib(
+        args.stand_motion, dof_names, device=args.device, gate_version=profile.gate_version,
+    )
+
+    training_max_steps = exp.training_max_steps_for_epochs(
+        exp.SHORT_PROBE_EPOCHS, args.num_envs, args.num_steps, args.world_size,
+    )
+    assert_exact_epochs(
+        training_max_steps, args.num_envs, args.num_steps, args.world_size, exp.SHORT_PROBE_EPOCHS,
+    )
+
+    run_dir = _wire_train_output_to_runs(args.experiment_name)
+    stand_motion = Path(args.stand_motion).resolve()
+    experiment_path = REPO_ROOT / "configs" / "experiment" / "mimic_stand.py"
+
+    if args.override is not None:
+        _copy_override(args.override, run_dir)
+    (run_dir / "stand_motion.sha256").write_text(sha256_of_file(str(stand_motion)))
+
+    train_script = PROTO_ROOT / "protomotions" / "train_agent.py"
+    overrides = build_train_overrides(
+        training_max_steps=training_max_steps, num_steps=args.num_steps,
+    )
+    cmd = [
+        sys.executable, str(train_script),
+        "--robot-name", "soma23",
+        "--simulator", "genesis",
+        "--experiment-path", str(experiment_path),
+        "--experiment-name", args.experiment_name,
+        "--motion-file", str(stand_motion),
+        "--num-envs", str(args.num_envs),
+        "--batch-size", str(args.batch_size),
+        "--overrides", *overrides,
+    ]
+    env = os.environ.copy()
+    pythonpath = [str(REPO_ROOT), str(PROTO_ROOT / "examples")]
+    existing = env.get("PYTHONPATH", "")
+    if existing:
+        pythonpath.append(existing)
+    env["PYTHONPATH"] = os.pathsep.join(pythonpath)
+
+    print("Launching:", " ".join(cmd))
+    print(f"cwd: {PROTO_ROOT}")
+    subprocess.run(cmd, check=True, cwd=PROTO_ROOT, env=env)
+
+    resolved = run_dir / "resolved_configs.pt"
+    if resolved.exists():
+        cfg = torch.load(resolved, weights_only=False)
+        agent_cfg = cfg.get("agent") or cfg.get("agent_config")
+        resolved_steps = agent_cfg.num_steps
+        assert resolved_steps == args.num_steps, (
+            f"num_steps mismatch: resolved {resolved_steps}, expected {args.num_steps}"
+        )
+        tms = agent_cfg.training_max_steps
+        assert_exact_epochs(
+            tms, args.num_envs, resolved_steps, args.world_size, exp.SHORT_PROBE_EPOCHS,
+        )
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

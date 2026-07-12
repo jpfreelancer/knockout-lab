@@ -10,7 +10,7 @@ knockout-lab is a humanoid fighting-game policy built on **ProtoMotions** (pinne
 - **Headless render:** set `PYOPENGL_PLATFORM=osmesa` before any Genesis scene build (MuJoCo offscreen: `MUJOCO_GL=osmesa`; EGL fails on this WSL2). Genesis's own OSMesa offscreen camera render still fails on this WSL2 (a software-rendering `AssertionError` inside Genesis's vendored `pyrender` fork) — physics/stepping is unaffected; fall back to the MuJoCo visual oracle for rendering only.
 - **WSL2 GPU gotcha:** `gs.init(backend=gs.gpu)` fails with `libcuda.so lib not found` unless `LD_LIBRARY_PATH=/usr/lib/wsl/lib:$LD_LIBRARY_PATH` is set (WSL2 ships `libcuda.so`/`libcuda.so.1` as separate files with no unversioned `ldconfig` entry) — persist this in `.venv_wsl/bin/activate`, no `sudo` needed.
 - **Tests:** `python -m pytest tests/eval`.
-- **Records:** `docs/run-ledger.md` is **training runs only** (Stage 3 pre-run gate ladder — an actual PPO/imitation run on the real backend). Investigations, spikes, harness/gate bugfixes, and calibration work get their own doc under `docs/superpowers/specs/`, never a ledger row. `docs/lessons-learned.md` is a **generic, project-agnostic** RL-training lessons doc (categorized; no run IDs, paths, or tuned values) — add only reusable lessons there. `docs/eval-gates-catalog.md` catalogs every eval gate by name/purpose/pass-signal — consult it before rebuilding a gate so a past pitfall (e.g. a false-green failure mode) isn't silently reintroduced.
+- **Records:** `docs/run-ledger.md` is **training runs only** (an actual PPO/imitation run on the real backend, gated post-training by training-quality metrics + visual). Investigations, spikes, harness/gate bugfixes, and calibration work get their own doc under `docs/superpowers/specs/`, never a ledger row. `docs/lessons-learned.md` is a **generic, project-agnostic** RL-training lessons doc (categorized; no run IDs, paths, or tuned values) — add only reusable lessons there. `docs/eval-gates-catalog.md` catalogs every eval gate by name/purpose/pass-signal — consult it before rebuilding a gate so a past pitfall (e.g. a false-green failure mode) isn't silently reintroduced.
 - **Plans/specs:** `docs/superpowers/plans/` and `docs/superpowers/specs/`.
 
 ## How to execute plans (non-negotiable)
@@ -24,7 +24,7 @@ knockout-lab is a humanoid fighting-game policy built on **ProtoMotions** (pinne
 ## Technical non-negotiables
 
 - **Gates run on the real backend.** Any gate validating physics, contact, equilibrium, or observation faithfulness runs on **Genesis** — never the MuJoCo CPU eval backend or a shape fixture. A gate on fake physics certifies against fake physics. Assert which backend ran. (`training-execution-protocols.md` §1.)
-- **Gates eliminate failure; they never predict success.** "Green" = "no obvious failure found." Eliminate failure at the earliest, cheapest stage (replay → zero-action → short probe → full), but never let a green gate stand in for a real behavioral result.
+- **Gates eliminate failure; they never predict success.** "Green" = "no obvious failure found." Pre-training faithfulness gates (config-wired, obs-faithfulness, clip-admission data-correctness) → train → post-training training-quality + visual gate. Never let a green gate stand in for a real behavioral result.
 - **Code named by function only.** No phase number, gate id, or task number in any directory, file, module, CLI, or Make-target name. Those are process buckets that get renumbered or dropped; name by what the code does. Gate ids appear only as recorded data (`ProbeResult.step`, `runs/eval/<id>/`, ledger rows).
 - **Single source of truth — import, never redefine.** Rig physical truth (joint count/order, limits, geometry, default pose) lives in the **MJCF** (the vendored `soma23_humanoid.xml`); PD gains/damping/effort in `control_info`; runtime hyperparams in the experiment file (confirm they landed in `resolved_configs.pt` — resume ignores `--overrides`). (`clean-code.md`.)
 - **Quaternion converted exactly once.** The raw Genesis simulator/entity is **wxyz** (scalar-first — verified empirically with a 60°-yaw test, and matches `GenesisSimulatorConfig.w_last=False`); ProtoMotions' "common"/public API (`get_root_state().root_rot`) is **xyzw**, converted once at the env boundary by `data_conversion`. Only writing a raw entity qpos directly bypasses this and needs wxyz. Never read a position slice as a quaternion. Prefer **projected gravity** for uprightness. (`genesis-protomotions-practices.md`.)
@@ -41,7 +41,7 @@ Always-apply (kept in sync with `.cursor/rules/`):
 
 Scoped — read in full when the work touches them:
 - `.claude/rules/genesis-protomotions-practices.md` — touching the robot config, custom MdpComponents, the MJCF rig, the SOMA ingestion pipeline, or ONNX export.
-- `.claude/rules/training-execution-protocols.md` — before launching **any** training run (pre-run gate ladder, probe suite, ledger entry).
+- `.claude/rules/training-execution-protocols.md` — before launching **any** training run (pre-training faithfulness gates, post-training quality gate, ledger entry).
 
 ## Current state (2026-07-08)
 

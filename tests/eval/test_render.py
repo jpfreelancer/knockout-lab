@@ -24,7 +24,7 @@ def test_round_trip_matches_genesis():
 
 def test_render_front_and_side_writes_two_mp4s(tmp_path):
     motion_file = make_soma23_standing_motion_pt(tmp_path, num_frames=3)
-    session = GenesisEvalSession(motion_file=motion_file)
+    session = GenesisEvalSession(motion_file=motion_file, allow_legacy_runtime=True)
     session.setup()
     try:
         replay = session.replay_motion(motion_id=0)
