@@ -166,3 +166,55 @@ def make_soma23_two_motion_pt(tmp_path, num_frames: int = 5, fps: float = 30.0) 
     pt_path = tmp_path / "two_motion.pt"
     motion_lib.save_to_file(pt_path)
     return str(pt_path)
+
+
+def make_soma23_left_x_defect_motion_pt(tmp_path, num_frames: int = 6, fps: float = 30.0) -> str:
+    """A synthetic soma23 MotionLib .pt with a nonzero left-side _x signal in
+    lrs/dps/dvs, so left-_x correction is observable (base builder is a static
+    zero-rotation pose where negation is a no-op)."""
+    import torch
+    from protomotions.components.motion_lib import MotionLib
+    from protomotions.utils.rotations import quat_to_exp_map
+    from configs.robot.soma23 import soma23_robot_config
+
+    ki = soma23_robot_config().kinematic_info
+    num_bodies, num_dofs = ki.num_bodies, ki.num_dofs
+    body_names = list(ki.body_names)
+
+    lrs = torch.zeros(num_frames, num_bodies, 4)
+    lrs[..., 3] = 1.0  # identity quat, xyzw
+    left_leg = body_names.index("LeftLeg")
+    angle = torch.linspace(0.1, 0.4, num_frames)
+    half = angle / 2
+    s = torch.sin(half)
+    lrs[:, left_leg, 0] = s * 0.6
+    lrs[:, left_leg, 1] = s * 0.8
+    lrs[:, left_leg, 2] = 0.0
+    lrs[:, left_leg, 3] = torch.cos(half)
+
+    dps = quat_to_exp_map(lrs[:, 1:, :].reshape(-1, 4), w_last=True).reshape(num_frames, num_dofs)
+    dvs = torch.zeros(num_frames, num_dofs)
+
+    m = MotionLib.empty(device="cpu")
+    m.gts = torch.zeros(num_frames, num_bodies, 3)
+    m.gts[:, :, 2] = 0.95
+    m.grs = torch.zeros(num_frames, num_bodies, 4)
+    m.grs[..., 3] = 1.0
+    m.gvs = torch.zeros(num_frames, num_bodies, 3)
+    m.gavs = torch.zeros(num_frames, num_bodies, 3)
+    m.dps = dps
+    m.dvs = dvs
+    m.lrs = lrs
+    m.contacts = torch.zeros(num_frames, num_bodies, dtype=torch.bool)
+    for foot in ("LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"):
+        m.contacts[:, body_names.index(foot)] = True
+    m.length_starts = torch.tensor([0])
+    m.motion_lengths = torch.tensor([(num_frames - 1) / fps])
+    m.motion_num_frames = torch.tensor([num_frames])
+    m.motion_dt = torch.tensor([1.0 / fps])
+    m.motion_weights = torch.tensor([1.0])
+    m.motion_files = ("defect_clip",)
+
+    pt_path = tmp_path / "left_x_defect.pt"
+    m.save_to_file(pt_path)
+    return str(pt_path)
