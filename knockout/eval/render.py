@@ -102,6 +102,56 @@ def round_trip_matches_genesis(
     )
 
 
+def round_trip_matches_genesis_env(
+    env, model: mujoco.MjModel, data: mujoco.MjData, tol: float = 1e-3
+) -> CheckResult:
+    """Same as round_trip_matches_genesis but uses an already-built BaseEnv.
+
+    Avoids spinning up a second Genesis scene when an inference agent is loaded.
+    """
+    from protomotions.simulator.base_simulator.simulator_state import ResetState, StateConversion
+
+    kinematic_info = env.robot_config.kinematic_info
+    device = env.device
+    num_dofs = kinematic_info.num_dofs
+
+    torch.manual_seed(0)
+    known_dof_pos = (torch.rand(1, num_dofs, device=device) - 0.5) * 0.4
+    known_root_pos = torch.tensor(
+        [[0.1, -0.2, env.robot_config.default_root_height]], device=device
+    )
+    known_root_rot = torch.tensor([[0.0, 0.0, 0.0, 1.0]], device=device)
+
+    reset_state = ResetState(
+        root_pos=known_root_pos,
+        root_rot=known_root_rot,
+        root_vel=torch.zeros(1, 3, device=device),
+        root_ang_vel=torch.zeros(1, 3, device=device),
+        dof_pos=known_dof_pos,
+        dof_vel=torch.zeros(1, num_dofs, device=device),
+        state_conversion=StateConversion.COMMON,
+    )
+    env.simulator.reset_envs(reset_state, None, torch.tensor([0], device=device))
+    genesis_pos = env.simulator.get_bodies_state().rigid_body_pos[0].cpu()
+
+    set_pose_from_common_state(
+        model, data, known_root_pos[0].cpu(), known_root_rot[0].cpu(), known_dof_pos[0].cpu()
+    )
+    mujoco_pos = np.zeros((kinematic_info.num_bodies, 3))
+    for i, name in enumerate(kinematic_info.body_names):
+        mujoco_pos[i] = data.body(name).xpos
+
+    max_error = float(np.abs(genesis_pos.numpy() - mujoco_pos).max())
+
+    return CheckResult(
+        name="round_trip_matches_genesis_env",
+        passed=max_error < tol,
+        backend="genesis+mujoco_oracle",
+        evidence={"max_position_error_m": max_error},
+        threshold={"tol_m": tol},
+    )
+
+
 def render_front_and_side(
     model: mujoco.MjModel,
     data: mujoco.MjData,
