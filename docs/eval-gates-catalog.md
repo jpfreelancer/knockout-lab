@@ -23,6 +23,7 @@ Naming note: per `.claude/rules/clean-code.md` and `CLAUDE.md`, gates are named 
 | **Training-quality metrics** | Policy actually learned | TB parse (`critic/explained_variance`, `actor/std_mean` drift when logged) + `eval/gt_error/mean` from TB or post-hoc `tools/eval/eval_checkpoint.py`; advisory on short probe | Short probe + full run (`tools/eval/check_training_quality.py`) |
 | **Deterministic checkpoint eval** | Deployable-policy tracking when in-run `eval/*` absent | `eval/gt_error/mean`, `eval/success_rate` via MimicEvaluator (`tools/eval/eval_checkpoint.py`) | Post-training when `eval_metrics_every` exceeds run length |
 | **Policy visual** | Behavior is real, not a metric artifact | MuJoCo oracle front+side from deterministic rollout (`tools/eval/render_policy.py`) | Post-training (mandatory before ledger close) |
+| **Margin eval (root orientation)** | Recovery margin under fixed root pitch/roll kicks vs clean spawn | Report-only JSON (`margin_report.json`); compare-to 0.45 m printed, not a hard gate this cycle | After clean-spawn det eval PASSes (`tools/eval/eval_margin.py`) |
 | **ONNX/inference parity** | Shipped policy equals trained actor | Outputs agree within tolerance | At ONNX export |
 | **Contact-match reward guard** | Contact-match term inert without reference contacts | Zero with no error on zero-contact clip | At export / eval |
 
