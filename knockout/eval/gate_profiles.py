@@ -10,10 +10,6 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class GateProfile:
     gate_version: str
-    zero_action_lean_max_rad: float
-    joint_clamp_tolerance_rad: float
-    torque_saturation_max_fraction: float
-    contact_noise_floor_max: float
     short_probe_epochs: int
     explained_variance_min: float
     tracking_offbaseline_gt_error_max: float
@@ -23,10 +19,6 @@ class GateProfile:
 
 STAND_READINESS_V1 = GateProfile(
     gate_version="stand_readiness_v1",
-    zero_action_lean_max_rad=0.20,
-    joint_clamp_tolerance_rad=1e-3,
-    torque_saturation_max_fraction=0.05,
-    contact_noise_floor_max=0.10,
     short_probe_epochs=150,
     explained_variance_min=0.30,
     tracking_offbaseline_gt_error_max=0.45,

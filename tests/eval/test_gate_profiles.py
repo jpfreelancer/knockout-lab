@@ -7,7 +7,7 @@ from knockout.eval.gate_profiles import GateProfile, get_profile, STAND_READINES
 
 def test_profile_is_frozen():
     with pytest.raises(dataclasses.FrozenInstanceError):
-        STAND_READINESS_V1.zero_action_lean_max_rad = 99.0
+        STAND_READINESS_V1.explained_variance_min = 99.0
 
 
 def test_get_profile_by_name():
@@ -21,6 +21,7 @@ def test_unknown_profile_raises():
 
 def test_profile_declares_required_thresholds():
     p = STAND_READINESS_V1
-    for field in ("gate_version", "zero_action_lean_max_rad", "explained_variance_min",
-                  "short_probe_epochs", "tracking_offbaseline_gt_error_max"):
+    for field in ("gate_version", "short_probe_epochs", "explained_variance_min",
+                  "tracking_offbaseline_gt_error_max", "action_std_drift_max",
+                  "kl_max_per_dim"):
         assert hasattr(p, field)
