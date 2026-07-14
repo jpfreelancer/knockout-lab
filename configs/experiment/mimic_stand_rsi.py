@@ -38,11 +38,21 @@ from configs.experiment.mimic_stand import (  # noqa: F401  (re-exported for tra
 STAND_INIT_ROOT_ROT_NOISE = [0.1, 0.1, 0.2]
 
 
-def configure_robot_and_simulator(
-    robot_cfg: RobotConfig, simulator_cfg: SimulatorConfig, args: argparse.Namespace
-) -> None:
-    """Vendored plain-Mimic robot/sim config, plus orientation-only RSI."""
-    _vendored_configure(robot_cfg, simulator_cfg, args)
-    robot_cfg.reset_noise = RobotNoiseConfig(
-        root_rot_noise=list(STAND_INIT_ROOT_ROT_NOISE)
-    )
+def make_configure_robot_and_simulator(root_rot_noise):
+    """Factory: vendored plain-Mimic robot/sim config, plus orientation-only RSI
+    at the given root_rot_noise ([roll, pitch, yaw] rad)."""
+
+    def _configure(
+        robot_cfg: RobotConfig,
+        simulator_cfg: SimulatorConfig,
+        args: argparse.Namespace,
+    ) -> None:
+        _vendored_configure(robot_cfg, simulator_cfg, args)
+        robot_cfg.reset_noise = RobotNoiseConfig(root_rot_noise=list(root_rot_noise))
+
+    return _configure
+
+
+configure_robot_and_simulator = make_configure_robot_and_simulator(
+    STAND_INIT_ROOT_ROT_NOISE
+)

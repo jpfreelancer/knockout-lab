@@ -57,3 +57,17 @@ def test_does_not_mutate_baseline_configure():
 
     assert base.configure_robot_and_simulator is vendored.configure_robot_and_simulator
     assert rsi.configure_robot_and_simulator is not vendored.configure_robot_and_simulator
+
+
+def test_factory_yields_reference_magnitude():
+    import argparse as ap
+
+    configure = rsi.make_configure_robot_and_simulator([0.1, 0.1, 0.2])
+    robot_cfg = soma23_robot_config()
+    configure(robot_cfg, None, ap.Namespace())
+    assert list(robot_cfg.reset_noise.root_rot_noise) == [0.1, 0.1, 0.2]
+    assert robot_cfg.reset_noise.dof_pos_noise == 0.0
+
+
+def test_module_configure_is_built_from_factory_reference_value():
+    assert list(rsi.STAND_INIT_ROOT_ROT_NOISE) == [0.1, 0.1, 0.2]
