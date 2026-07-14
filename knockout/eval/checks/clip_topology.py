@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import torch
 
+from knockout.eval.heading import yaw_from_quat_xyzw
 from knockout.eval.result import CheckResult
 
 LEFT_RIGHT_BODY_PAIRS = [
@@ -37,17 +38,6 @@ def _global_bind_pose_offsets(local_pos: torch.Tensor, parent_indices: list[int]
         else:
             global_offsets[body_idx] = global_offsets[parent_idx] + local_pos[body_idx]
     return global_offsets
-
-
-def _extract_yaw(root_rot_xyzw: torch.Tensor) -> torch.Tensor:
-    """Yaw (rotation about world Z) from an xyzw quaternion, via the
-    standard closed-form quaternion-to-yaw formula -- independent of any
-    per-body hinge decomposition. Only yaw is removed, not the full 3D
-    orientation: "heading-relative" here means the character's facing
-    direction, and this check's bind-pose comparison already assumes
-    near-zero sustained pitch/roll (upright locomotion)."""
-    x, y, z, w = root_rot_xyzw.unbind(-1)
-    return torch.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
 
 
 def _heading_relative_xy(
@@ -85,7 +75,7 @@ def left_right_sides_not_swapped(
     e.g. a cross-body punch) doesn't flip a time-average; a systematic
     swap does."""
     global_bind_pos = _global_bind_pose_offsets(local_pos, parent_indices)
-    yaw = _extract_yaw(root_rot)
+    yaw = yaw_from_quat_xyzw(root_rot)
     root_pos_xy = rigid_body_pos[:, root_body_index, :2]
     mismatches: list[str] = []
 

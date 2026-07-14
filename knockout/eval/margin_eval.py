@@ -16,9 +16,11 @@ from protomotions.utils.rotations import (
 )
 
 # Locked by tools/eval/calibrate_root_kick.py Genesis zero-action calibration
-# (2026-07-12): all {5,10,15}° pass ok_visible + ok_not_instant for pitch/roll.
+# (2026-07-13 reference frame): all {5,10,15}° reference-centered kicks reach
+# geodesic_deg==amp and pass ok_not_instant from the clip reference pose.
 MARGIN_ROOT_KICK_DEG: tuple[float, ...] = (5.0, 10.0, 15.0)
 MARGIN_AXES: tuple[str, ...] = ("pitch", "roll")
+KICK_FRAME = "reference_body"
 DEFAULT_MARGIN_CHECKPOINT = Path("runs/stand_short_probe_idle_loop_v2/last.ckpt")
 
 
@@ -27,6 +29,9 @@ class KickCondition:
     name: str
     axis: str
     amplitude_deg: float
+
+
+CLEAN_REFERENCE = KickCondition(name="clean_reference", axis="roll", amplitude_deg=0.0)
 
 
 def build_schedule(
@@ -75,11 +80,30 @@ def projected_gravity_horizontal(root_rot_xyzw: torch.Tensor) -> float:
     return float(pg[..., :2].norm(dim=-1).mean().item())
 
 
+def compose_reference_root_kick(
+    root_rot_xyzw: torch.Tensor,
+    axis: str,
+    amplitude_deg: float,
+) -> torch.Tensor:
+    """Body-axis ±kick about the reference pose (amp 0 = reference unchanged).
+
+    ``root_rot_xyzw`` is the env's actual spawn orientation (the per-env clip
+    reference). quat_mul(ref, kick) applies the kick in the reference's body
+    frame, so kick(+δ) and kick(-δ) are exact inverse rotations: geodesic
+    displacement from the reference is |δ| for both signs, for ANY reference.
+    """
+    if abs(float(amplitude_deg)) < 1e-12:
+        return root_rot_xyzw
+    kick = kick_quat_xyzw(axis, amplitude_deg, device=root_rot_xyzw.device)
+    if kick.shape[0] != root_rot_xyzw.shape[0]:
+        kick = kick.expand(root_rot_xyzw.shape[0], -1)
+    return quat_mul(root_rot_xyzw, kick, w_last=True)
+
+
 def apply_root_orientation_kick(env, env_ids: torch.Tensor, condition: KickCondition) -> float:
     root = env.simulator.get_root_state(env_ids)
     dof = env.simulator.get_dof_state(env_ids)
-    kick = kick_quat_xyzw(condition.axis, condition.amplitude_deg, device=env.device)
-    new_rot = quat_mul(kick.expand(root.root_rot.shape[0], -1), root.root_rot, w_last=True)
+    new_rot = compose_reference_root_kick(root.root_rot, condition.axis, condition.amplitude_deg)
     n = env_ids.numel()
     num_dofs = dof.dof_pos.shape[-1]
     reset_state = ResetState(
@@ -93,6 +117,21 @@ def apply_root_orientation_kick(env, env_ids: torch.Tensor, condition: KickCondi
     )
     env.simulator.reset_envs(reset_state, None, env_ids)
     return projected_gravity_horizontal(env.simulator.get_root_state(env_ids).root_rot)
+
+
+def _wrap_reset(env, original_reset, condition: KickCondition, pg_after: dict):
+    def reset_with_kick(*args, **kwargs):
+        obs, info = original_reset(*args, **kwargs)
+        if args:
+            env_ids = args[0]
+        else:
+            env_ids = torch.arange(env.num_envs, device=env.device, dtype=torch.long)
+        if not isinstance(env_ids, torch.Tensor):
+            env_ids = torch.as_tensor(env_ids, device=env.device, dtype=torch.long)
+        pg_after["value"] = apply_root_orientation_kick(env, env_ids, condition)
+        return env.get_obs(), info
+
+    return reset_with_kick
 
 
 def default_margin_out_dir(checkpoint: Path, eval_root: Path | None = None) -> Path:
@@ -112,12 +151,14 @@ def write_margin_report(
     conditions: list[dict[str, Any]],
     worst_condition: str | None,
     human_notes: str | None,
+    kick_frame: str,
 ) -> dict[str, Any]:
     out.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "checkpoint": checkpoint,
         "simulator": simulator,
         "gate_profile": gate_profile,
+        "kick_frame": kick_frame,
         "compare_to_gt_error_m": float(compare_to_gt_error_m),
         "clean": {k: float(v) for k, v in clean.items()},
         "conditions": conditions,
@@ -154,33 +195,28 @@ def run_margin_eval(
     *,
     schedule: list[KickCondition] | None = None,
 ) -> tuple[dict[str, float], list[dict[str, Any]]]:
-    """Clean MimicEvaluator pass, then one kicked pass per schedule entry."""
+    """Reference-clean MimicEvaluator pass, then one kicked pass per schedule entry."""
     from knockout.eval.checkpoint_eval import run_full_eval
 
     env = agent.env
     conditions_sched = schedule if schedule is not None else build_schedule()
+    original_reset = env.reset
 
-    clean_log, _, _ = run_full_eval(agent)
+    pg_clean = {"value": None}
+    env.reset = _wrap_reset(env, original_reset, CLEAN_REFERENCE, pg_clean)
+    try:
+        clean_log, _, _ = run_full_eval(agent)
+    finally:
+        env.reset = original_reset
     clean = _metric_subset(clean_log)
+    if pg_clean["value"] is not None:
+        clean["pg_horizontal_after_kick"] = float(pg_clean["value"])
 
     results: list[dict[str, Any]] = []
-    original_reset = env.reset
 
     for cond in conditions_sched:
         pg_after = {"value": None}
-
-        def reset_with_kick(*args, _cond=cond, **kwargs):
-            obs, info = original_reset(*args, **kwargs)
-            if args:
-                env_ids = args[0]
-            else:
-                env_ids = torch.arange(env.num_envs, device=env.device, dtype=torch.long)
-            if not isinstance(env_ids, torch.Tensor):
-                env_ids = torch.as_tensor(env_ids, device=env.device, dtype=torch.long)
-            pg_after["value"] = apply_root_orientation_kick(env, env_ids, _cond)
-            return env.get_obs(), info
-
-        env.reset = reset_with_kick
+        env.reset = _wrap_reset(env, original_reset, cond, pg_after)
         try:
             kicked_log, _, _ = run_full_eval(agent)
         finally:
@@ -213,8 +249,6 @@ def render_worst_condition(
     max_steps: int | None = None,
 ) -> dict[str, Path]:
     """Deterministic rollout + MuJoCo visual for the worst kicked condition."""
-    import json
-
     from knockout.eval.checkpoint_eval import record_mean_action_poses
     from knockout.eval.harness import mjcf_path_from_robot_config
     from knockout.eval.render import (

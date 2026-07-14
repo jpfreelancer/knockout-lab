@@ -1,8 +1,8 @@
 """Genesis zero-action tip calibration for margin root-kick amplitudes.
 
-Does NOT train. Spawns soma23 at default pose, applies a root pitch/roll kick
-via COMMON ResetState (xyzw), steps with zero action, logs projected-gravity
-horizontal norm and tip/terminate proxy.
+Does NOT train. Spawns soma23, resets to the clip reference pose, applies
+reference-centered pitch/roll kicks (body-axis +/-delta about the reference,
+same as margin_eval), and steps with zero action.
 
 Usage:
   source .venv_wsl/bin/activate
@@ -12,26 +12,15 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import math
 
 import torch
 from protomotions.simulator.base_simulator.simulator_state import ResetState, StateConversion
-from protomotions.utils.rotations import quat_from_angle_axis, quat_mul, quat_rotate_inverse
+from protomotions.utils.rotations import quat_rotate_inverse
 
 from knockout.eval.harness import GenesisEvalSession
+from knockout.eval.margin_eval import compose_reference_root_kick
 
 STAND_MOTION_FILE = "runs/stand_probe/idle_loop_v1/stand_motion.pt"
-
-
-def _kick_quat(axis: str, amplitude_deg: float, device: torch.device) -> torch.Tensor:
-    angle = torch.tensor([math.radians(amplitude_deg)], device=device)
-    if axis == "pitch":
-        ax = torch.tensor([[0.0, 1.0, 0.0]], device=device)
-    elif axis == "roll":
-        ax = torch.tensor([[1.0, 0.0, 0.0]], device=device)
-    else:
-        raise ValueError(f"axis must be pitch|roll, got {axis!r}")
-    return quat_from_angle_axis(angle, ax, w_last=True)
 
 
 def _horizontal_pg(root_rot_xyzw: torch.Tensor) -> float:
@@ -40,23 +29,9 @@ def _horizontal_pg(root_rot_xyzw: torch.Tensor) -> float:
     return float(pg[0, :2].norm().item())
 
 
-def _default_reset_state(
-    session: GenesisEvalSession, dof_pos: torch.Tensor, root_rot: torch.Tensor
-) -> ResetState:
-    device = session.device
-    num_dofs = session.kinematic_info.num_dofs
-    root_pos = torch.tensor(
-        [[0.0, 0.0, session.env.robot_config.default_root_height]], device=device
-    )
-    return ResetState(
-        root_pos=root_pos,
-        root_rot=root_rot,
-        root_vel=torch.zeros(1, 3, device=device),
-        root_ang_vel=torch.zeros(1, 3, device=device),
-        dof_pos=dof_pos,
-        dof_vel=torch.zeros(1, num_dofs, device=device),
-        state_conversion=StateConversion.COMMON,
-    )
+def _geodesic_deg(q1: torch.Tensor, q2: torch.Tensor) -> float:
+    dot = (q1 * q2).sum(-1).abs().clamp(max=1.0)
+    return float(torch.rad2deg(2.0 * torch.acos(dot))[0].item())
 
 
 def main() -> int:
@@ -74,28 +49,49 @@ def main() -> int:
         env = session.env
         device = session.device
         env_ids = torch.tensor([0], device=device, dtype=torch.long)
-        default_dof = env.robot_config.default_dof_pos.unsqueeze(0).to(device)
         zero_action = torch.zeros(1, env.robot_config.number_of_actions, device=device)
+
+        env.reset()
+        ref_root = env.simulator.get_root_state(env_ids)
+        ref_dof = env.simulator.get_dof_state(env_ids)
+        ref_root_pos = ref_root.root_pos.clone()
+        ref_root_rot = ref_root.root_rot.clone()
+        ref_dof_pos = ref_dof.dof_pos.clone()
+        num_dofs = ref_dof_pos.shape[-1]
         default_height = float(env.robot_config.default_root_height)
+        pg_ref = _horizontal_pg(ref_root_rot)
+        print(f"reference pg_horizontal={pg_ref:.4f}")
 
         for axis in ("pitch", "roll"):
             for amp in amps:
-                identity = torch.tensor([[0.0, 0.0, 0.0, 1.0]], device=device)
-                kicked = quat_mul(_kick_quat(axis, amp, device), identity, w_last=True)
-                reset_state = _default_reset_state(session, default_dof, kicked)
+                kicked = compose_reference_root_kick(ref_root_rot, axis, amp)
+                reset_state = ResetState(
+                    root_pos=ref_root_pos,
+                    root_rot=kicked,
+                    root_vel=torch.zeros(1, 3, device=device),
+                    root_ang_vel=torch.zeros(1, 3, device=device),
+                    dof_pos=ref_dof_pos,
+                    dof_vel=torch.zeros(1, num_dofs, device=device),
+                    state_conversion=StateConversion.COMMON,
+                )
                 env.simulator.reset_envs(reset_state, None, env_ids)
-                pg0 = _horizontal_pg(env.simulator.get_root_state().root_rot)
+                geo = _geodesic_deg(
+                    env.simulator.get_root_state(env_ids).root_rot, ref_root_rot
+                )
+                pg0 = _horizontal_pg(env.simulator.get_root_state(env_ids).root_rot)
                 tip_step = None
                 for t in range(args.max_steps):
                     env.simulator.step(zero_action)
-                    pg = _horizontal_pg(env.simulator.get_root_state().root_rot)
-                    height = float(env.simulator.get_root_state().root_pos[0, 2].item())
+                    pg = _horizontal_pg(env.simulator.get_root_state(env_ids).root_rot)
+                    height = float(env.simulator.get_root_state(env_ids).root_pos[0, 2].item())
                     if tip_step is None and (pg > 0.7 or height < default_height * 0.5):
                         tip_step = t
                         break
                 print(
-                    f"axis={axis} amp_deg={amp} pg0={pg0:.4f} tip_step={tip_step} "
-                    f"ok_visible={pg0 >= 0.05} ok_not_instant={tip_step is None or tip_step >= 2}"
+                    f"axis={axis} amp_deg={amp} geodesic_deg={geo:.2f} pg0={pg0:.4f} "
+                    f"tip_step={tip_step} "
+                    f"ok_visible={abs(geo - amp) < 0.5} "
+                    f"ok_not_instant={tip_step is None or tip_step >= 2}"
                 )
     finally:
         session.close()

@@ -21,7 +21,7 @@ def test_unknown_profile_raises():
 
 def test_profile_declares_required_thresholds():
     p = STAND_READINESS_V1
-    for field in ("gate_version", "short_probe_epochs", "explained_variance_min",
+    for field in ("gate_version", "explained_variance_min",
                   "tracking_offbaseline_gt_error_max", "action_std_drift_max",
                   "kl_max_per_dim"):
         assert hasattr(p, field)
