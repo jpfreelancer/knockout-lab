@@ -62,6 +62,7 @@ import inspect  # noqa: E402
 # which only RobotState has) -- reuse that fix rather than re-deriving it.
 from knockout.eval.harness import _patch_genesis_contact_buf_return_type, soma23_robot_config  # noqa: E402
 from knockout.eval.soma23_motion import apply_soma23_left_x_sign_correction  # noqa: E402
+from knockout.motion.provenance import read_provenance  # noqa: E402
 
 _patch_genesis_contact_buf_return_type()
 
@@ -74,9 +75,18 @@ _real_motion_lib_init = MotionLib.__init__
 
 def _motion_lib_init_with_soma23_sign_fix(self, *args, **kwargs):
     _real_motion_lib_init(self, *args, **kwargs)
-    if mlv.args.robot == "soma23":
-        dof_names = soma23_robot_config().kinematic_info.dof_names
-        apply_soma23_left_x_sign_correction(self, dof_names)
+    if mlv.args.robot != "soma23":
+        return
+    motion_file = kwargs["config"].motion_file if "config" in kwargs else args[0].motion_file
+    if read_provenance(motion_file) is not None:
+        # Already corrected on disk (has a provenance sidecar) -- applying the
+        # runtime adapter here too would double-correct (negate the 8 left-_x
+        # DOFs twice, re-introducing the exact bug the on-disk fix removes).
+        # See knockout/motion/factory.py for the training/eval-side version of
+        # this same exactly-once-correction guard.
+        return
+    dof_names = soma23_robot_config().kinematic_info.dof_names
+    apply_soma23_left_x_sign_correction(self, dof_names)
 
 
 MotionLib.__init__ = _motion_lib_init_with_soma23_sign_fix
