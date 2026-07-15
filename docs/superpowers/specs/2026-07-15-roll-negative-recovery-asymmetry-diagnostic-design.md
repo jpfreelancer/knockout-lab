@@ -214,3 +214,13 @@ before combat phases) is now an **informed** choice, not a blocked one.
 **This ends the rsi_v1 → rsi_v2 back-and-forth:** the residual roll-negative gap is a property of the
 chosen reference motion, reproducible without any policy, and does not indicate a defect to fix in the
 rig or the training recipe.
+
+### Product decision (2026-07-15): scoped PASS accepted
+
+Phase 2 (stand) is declared **CLAIMED, scoped** on `stand_short_probe_idle_hands_on_back_rsi_v2` —
+clean tracking + visual PASS + symmetric ±5° roll/pitch recovery, with `roll_-10`/`roll_-15` recorded
+as a named, understood clip-pose caveat rather than a blocking defect. Rationale: the asymmetry is
+clip-specific and fully diagnosed (not systemic), and the idle clip is not the reference motion carried
+into walk/run/combat phases, so the caveat does not propagate forward unchanged. Recorded in
+`docs/run-ledger.md` (`stand_short_probe_idle_hands_on_back_rsi_v2` row + Decisions). Next work moves
+to Phase 3 (walk/run) motion selection, not another stand retrain.
