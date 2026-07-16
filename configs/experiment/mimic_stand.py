@@ -19,7 +19,6 @@ from examples.experiments.mimic.mlp import (
     scene_lib_config,
 )
 
-from knockout.eval.gate_profiles import get_profile
 from knockout.protomotions_ext.genesis_runtime import apply_genesis_integration_shims
 
 apply_genesis_integration_shims()
@@ -30,7 +29,11 @@ def terrain_config(args: argparse.Namespace) -> TerrainConfig:
     return TerrainConfig(terrain_proportions=np.array(TerrainConfig().terrain_proportions))
 
 GATE_PROFILE = "stand_readiness_v1"
-SHORT_PROBE_EPOCHS = get_profile(GATE_PROFILE).short_probe_epochs
+
+# Training runtime — single source of truth for probe length and in-run eval cadence.
+SHORT_PROBE_EPOCHS = 500
+_EVAL_METRICS_EVERY_CAP = 50
+EVAL_METRICS_EVERY = min(_EVAL_METRICS_EVERY_CAP, SHORT_PROBE_EPOCHS)
 
 
 def training_max_steps_for_epochs(epochs: int, num_envs: int, num_steps: int, world_size: int) -> int:
@@ -38,3 +41,15 @@ def training_max_steps_for_epochs(epochs: int, num_envs: int, num_steps: int, wo
     num_steps. Returns the smallest training_max_steps giving exactly `epochs`."""
     total_envs = num_envs * world_size
     return epochs * total_envs * num_steps
+
+
+def build_train_overrides(num_envs: int, num_steps: int, world_size: int = 1) -> list[str]:
+    """CLI overrides wired by launch_stand_short_probe — derived from SHORT_PROBE_EPOCHS."""
+    training_max_steps = training_max_steps_for_epochs(
+        SHORT_PROBE_EPOCHS, num_envs, num_steps, world_size,
+    )
+    return [
+        f"agent.training_max_steps={training_max_steps}",
+        f"agent.num_steps={num_steps}",
+        f"agent.evaluator.eval_metrics_every={EVAL_METRICS_EVERY}",
+    ]

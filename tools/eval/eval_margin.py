@@ -10,6 +10,7 @@ from knockout.eval.checkpoint_eval import load_inference_agent, shutdown_env
 from knockout.eval.gate_profiles import get_profile
 from knockout.eval.margin_eval import (
     DEFAULT_MARGIN_CHECKPOINT,
+    KICK_FRAME,
     build_schedule,
     default_margin_out_dir,
     pick_worst_condition,
@@ -62,6 +63,7 @@ def main() -> int:
             conditions=conditions,
             worst_condition=worst,
             human_notes=None,
+            kick_frame=KICK_FRAME,
         )
         print(f"wrote {out_dir / 'margin_report.json'}")
         print(

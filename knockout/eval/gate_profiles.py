@@ -10,7 +10,6 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class GateProfile:
     gate_version: str
-    short_probe_epochs: int
     explained_variance_min: float
     tracking_offbaseline_gt_error_max: float
     action_std_drift_max: float
@@ -19,7 +18,6 @@ class GateProfile:
 
 STAND_READINESS_V1 = GateProfile(
     gate_version="stand_readiness_v1",
-    short_probe_epochs=150,
     explained_variance_min=0.30,
     tracking_offbaseline_gt_error_max=0.45,
     action_std_drift_max=0.50,

@@ -1,7 +1,8 @@
-"""150-epoch stand short-probe launcher with fail-closed preflight."""
+"""Stand short-probe launcher with fail-closed preflight."""
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import shutil
 import subprocess
@@ -10,7 +11,6 @@ from pathlib import Path
 
 import torch
 
-from configs.experiment import mimic_stand as exp
 from configs.robot.soma23 import soma23_robot_config
 from knockout.eval.gate_profiles import get_profile
 from knockout.motion.factory import load_training_motion_lib
@@ -65,25 +65,30 @@ def _copy_override(override_path: Path, run_dir: Path) -> None:
     (run_dir / f"{override_path.name}.sha256").write_text(digest)
 
 
-def build_train_overrides(*, training_max_steps: int, num_steps: int) -> list[str]:
-    return [
-        f"agent.training_max_steps={training_max_steps}",
-        f"agent.num_steps={num_steps}",
-    ]
+def resolve_experiment(module_dotted: str):
+    """Import an experiment module by dotted path; return (module, file_path)."""
+    module = importlib.import_module(module_dotted)
+    return module, Path(module.__file__).resolve()
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Launch 150-epoch Mimic stand short probe.")
+    parser = argparse.ArgumentParser(description="Launch Mimic stand short probe.")
     parser.add_argument("--stand-motion", required=True, help="Corrected stand MotionLib .pt")
     parser.add_argument("--num-envs", type=int, default=1024)
     parser.add_argument("--num-steps", type=int, default=32)
     parser.add_argument("--batch-size", type=int, default=16384)
     parser.add_argument("--world-size", type=int, default=1)
     parser.add_argument("--experiment-name", default="stand_short_probe")
+    parser.add_argument(
+        "--experiment-module",
+        default="configs.experiment.mimic_stand",
+        help="Dotted path to the experiment module (default: plain-Mimic stand).",
+    )
     parser.add_argument("--override", type=Path, default=None)
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
 
+    exp, experiment_path = resolve_experiment(args.experiment_module)
     profile = get_profile(exp.GATE_PROFILE)
     dof_names = list(soma23_robot_config().kinematic_info.dof_names)
     load_training_motion_lib(
@@ -99,16 +104,13 @@ def main() -> int:
 
     run_dir = _wire_train_output_to_runs(args.experiment_name)
     stand_motion = Path(args.stand_motion).resolve()
-    experiment_path = REPO_ROOT / "configs" / "experiment" / "mimic_stand.py"
 
     if args.override is not None:
         _copy_override(args.override, run_dir)
     (run_dir / "stand_motion.sha256").write_text(sha256_of_file(str(stand_motion)))
 
     train_script = PROTO_ROOT / "protomotions" / "train_agent.py"
-    overrides = build_train_overrides(
-        training_max_steps=training_max_steps, num_steps=args.num_steps,
-    )
+    overrides = exp.build_train_overrides(args.num_envs, args.num_steps, args.world_size)
     cmd = [
         sys.executable, str(train_script),
         "--robot-name", "soma23",
