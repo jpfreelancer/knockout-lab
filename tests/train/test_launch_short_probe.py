@@ -18,6 +18,11 @@ def test_assert_exact_epochs_mismatch_raises():
         assert_exact_epochs(999_999, 1024, 32, 1, expected=exp.SHORT_PROBE_EPOCHS)
 
 
+def test_assert_exact_epochs_5000():
+    tms = 5000 * 1024 * 32
+    assert_exact_epochs(tms, 1024, 32, 1, expected=5000)
+
+
 def test_cli_default_num_steps_is_32():
     parser = argparse.ArgumentParser()
     parser.add_argument("--num-steps", type=int, default=32)

@@ -1,5 +1,7 @@
 # Stand init-orientation RSI — training-distribution retrain (design)
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-13
 Status: design draft (pending user review → implementation plan)
 Builds on: `stand_short_probe_idle_hands_on_back_v1` (upright reference, PARTIAL PASS).

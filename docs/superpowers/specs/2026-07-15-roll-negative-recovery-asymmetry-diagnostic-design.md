@@ -24,7 +24,7 @@ hypothesis the evidence supports. **No new training run is required to answer it
 ## Grounding (established, do not re-litigate)
 
 - **The old world-frame asymmetry was an eval artifact** — proven in
-  `docs/superpowers/specs/2026-07-12-margin-roll-asymmetry-investigation.md`: world-fixed ±roll on a
+  `docs/superpowers/archive/specs/2026-07-12-margin-roll-asymmetry-investigation.md`: world-fixed ±roll on a
   ≈16.8° leaned spawn added/cancelled the clip lean, so the v1/v2 `roll±` table was invalid for
   directional reads. **This diagnostic does NOT reopen that** — rsi_v1/v2 use `reference_body`
   (clean `pg` 0.057, geodesic-fair kicks about the reference), where that artifact is removed.

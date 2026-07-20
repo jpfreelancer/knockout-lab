@@ -1,5 +1,7 @@
 # SOMA Uniform Clip-Admission Re-validation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Determine whether the four persistent clip-admission failures (`load_fidelity_to_reference`, `foot_slide_within_bound`, `foot_up_axis_near_vertical`, `root_xy_within_foot_stance_hull`) are caused by the SOMA Proportional→Uniform corpus-variant confound — now that the correct SOMA **Uniform** BVH corpus is available locally — and fix what remains a gate-calibration issue rather than a data issue.

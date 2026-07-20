@@ -1,5 +1,7 @@
 # Spike: SOMA-stack whole-fit evaluation
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 **Date:** 2026-07-07
 **Branch:** `spec/soma-stack-spike` (off `main`)
 **Type:** Time-boxed spike — investigation, not a feature. Terminal deliverable is a **GO/NO-GO report backed by real-backend (Genesis) evidence**, not production code.

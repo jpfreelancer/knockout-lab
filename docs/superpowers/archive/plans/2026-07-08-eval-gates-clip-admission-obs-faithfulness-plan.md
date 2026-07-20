@@ -1,5 +1,7 @@
 # Eval Gates: Clip-Admission + Obs-Faithfulness Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the first slice of the permanent eval-gate library (`knockout/eval/`) against the `soma23` rig on the Genesis backend: a shared Genesis harness, an extensible clip-admission suite, an obs-faithfulness suite, and a MuJoCo-oracle visual render — per `docs/superpowers/specs/2026-07-08-eval-gates-clip-admission-obs-faithfulness-design.md`.

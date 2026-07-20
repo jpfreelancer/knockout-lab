@@ -1,5 +1,7 @@
 # Stand short probe v3 — upright reference clip retrain
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-13
 Status: design locked (pending user review → implementation plan)
 Supersedes as **active stand probe**: `stand_short_probe_idle_loop_v2` (obese_idle, ≈16.9° lean).

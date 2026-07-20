@@ -1,5 +1,7 @@
 # Phase 1 Foundation + Mimic Stand Readiness — Architecture Review
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 **Date:** 2026-07-11  
 **Reviewed design:** `docs/superpowers/specs/2026-07-11-phase1-foundation-and-stand-readiness-design.md`  
 **Verdict:** Revise before implementation planning

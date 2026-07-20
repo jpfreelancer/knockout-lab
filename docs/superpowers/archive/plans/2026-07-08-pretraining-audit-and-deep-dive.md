@@ -1,5 +1,7 @@
 # Pre-training audit and subsystem deep-dive
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Before any real training, audit the carried-over institutional knowledge (`README.md`, `CLAUDE.md`, `.claude/rules/*`, `docs/lessons-learned.md`, `docs/eval-gates-catalog.md`, the PRD, the spike spec) for correctness — trusting none of it at face value — and build hands-on, evidence-based understanding of SOMA/`soma23`, BONES-SEED, ProtoMotions, Genesis, and (exploratory) Kimodo-SOMA-SEED.

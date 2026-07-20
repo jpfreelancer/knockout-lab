@@ -1,5 +1,7 @@
 # Stand init-orientation RSI — Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add root-orientation Reference-State-Init noise (`reset_noise.root_rot_noise=[0.1,0.1,0.2]` rad) as a single-variable retrain of `stand_short_probe_idle_hands_on_back_v1`, to test whether the roll-asymmetric recovery-margin basin is training-init-distribution-limited.

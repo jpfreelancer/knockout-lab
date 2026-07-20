@@ -1,5 +1,7 @@
 # Phase 1 Foundation + Mimic Stand Readiness — Design
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 **Date:** 2026-07-11  
 **Status:** Design (revised post-review)  
 **Owner:** ML / training  

@@ -1,5 +1,7 @@
 # Clip-Admission Gate Recalibration Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the clip-admission gate (`knockout/eval/suites/clip_admission.py`) trustworthy — fix the four named suite-calibration bugs the SOMA-stack spike surfaced, validate against a human-eyeballed known-good clip, complete Gate 1c (raw BONES-SEED BVH provenance), and promote admission from advisory to a blocking gate on all downstream training — per `docs/superpowers/specs/2026-07-09-soma-stack-training-pipeline-design.md` §5.

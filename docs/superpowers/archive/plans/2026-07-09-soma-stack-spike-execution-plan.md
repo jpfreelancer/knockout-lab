@@ -1,5 +1,7 @@
 # SOMA-Stack Spike Execution Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Execute the gate ladder in `docs/superpowers/specs/2026-07-07-soma-stack-spike-design.md` to a real GO/NO-GO verdict: close the one missing probe (self-penetration) in the already-built `knockout/eval/` clip-admission suite, run it for real on Genesis against the shipped BONES-SEED mini clip AND at least one self-converted clip, assess ProtoMotions integration cost, and write up the data-fit/licensing findings — producing the spike's required deliverables (`runs/soma_replay_probe/`, a GO/NO-GO findings doc, a run-ledger entry).

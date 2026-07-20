@@ -1,5 +1,7 @@
 # Metadata-Driven Clip Selection — Design & Open Questions
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-12. Design spec (feeds a later implementation plan). Investigation record, not a
 run-ledger row. Companion to the stand-readiness work
 (`2026-07-11-phase1-foundation-and-stand-readiness-design.md`), the uniform-corpus revalidation

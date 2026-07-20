@@ -7,7 +7,51 @@ from knockout.eval.checks.clip_kinematics import (
     finite_motion_data,
     foot_slide_within_bound,
     load_fidelity_to_reference,
+    reference_contacts_feet_alternate,
+    reference_contacts_nonempty_stance,
 )
+
+
+def _contacts(t: int, n_bodies: int, left: list[int], right: list[int], pattern: str) -> torch.Tensor:
+    """pattern: 'L'/'R'/'B'/'N' per frame — left / right / both / none."""
+    c = torch.zeros(t, n_bodies)
+    for i, ch in enumerate(pattern):
+        if ch in ("L", "B"):
+            for j in left:
+                c[i, j] = 1.0
+        if ch in ("R", "B"):
+            for j in right:
+                c[i, j] = 1.0
+    return c
+
+
+def test_nonempty_stance_passes_when_any_foot_planted():
+    left, right = [0], [1]
+    c = _contacts(4, 2, left, right, "LRLR")
+    r = reference_contacts_nonempty_stance(c, left, right)
+    assert r.passed
+
+
+def test_nonempty_stance_fails_when_all_airborne():
+    left, right = [0], [1]
+    c = _contacts(4, 2, left, right, "NNNN")
+    r = reference_contacts_nonempty_stance(c, left, right)
+    assert not r.passed
+
+
+def test_feet_alternate_passes_on_walk_pattern():
+    left, right = [0], [1]
+    c = _contacts(8, 2, left, right, "LRLRLRLR")
+    r = reference_contacts_feet_alternate(c, left, right, min_switches=2)
+    assert r.passed
+    assert r.evidence["stance_switches"] >= 2
+
+
+def test_feet_alternate_fails_on_double_support_only():
+    left, right = [0], [1]
+    c = _contacts(8, 2, left, right, "BBBBBBBB")
+    r = reference_contacts_feet_alternate(c, left, right, min_switches=2)
+    assert not r.passed
 
 
 def _straight_chain_positions(num_frames: int, bone_length: float = 0.4) -> torch.Tensor:

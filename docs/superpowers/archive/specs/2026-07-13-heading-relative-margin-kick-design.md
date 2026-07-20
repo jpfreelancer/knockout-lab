@@ -1,5 +1,7 @@
 # Heading-Relative Margin Kick — Design
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-13. Eval-tooling fix after
 `docs/superpowers/specs/2026-07-12-margin-roll-asymmetry-investigation.md`.
 **Not** a training-run ledger row unless Path B later fires (separate plan).

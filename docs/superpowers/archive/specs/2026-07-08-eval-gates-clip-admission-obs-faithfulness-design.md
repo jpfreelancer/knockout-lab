@@ -1,5 +1,7 @@
 # Eval Gates: Clip-Admission + Obs-Faithfulness — Design
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 **Date:** 2026-07-08
 **Status:** Design (approved in brainstorming; pending user spec review → writing-plans)
 **Scope owner:** eval-gate library rebuild against `soma23`

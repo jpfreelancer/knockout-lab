@@ -1,5 +1,7 @@
 # Heading-Relative Margin Kick Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace world-fixed margin root kicks with yaw-strip + body-axis ±roll/±pitch so mirrored leans have equal `|pg|`, then recalibrate, re-run report-only margin on `idle_loop_v2`, and stop for a human Path B read.

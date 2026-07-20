@@ -1,5 +1,7 @@
 # Post-Training Training-Quality Gate — Design & Open Questions
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-12. Design spec (blocked on run #1 for the baseline artifact). Investigation
 record, not a run-ledger row. Companion to the gate-trim work
 (`2026-07-12-gate-suite-trim-to-training-quality.md`) and audit

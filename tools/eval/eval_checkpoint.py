@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from configs.experiment.mimic_stand import GATE_PROFILE
+from knockout.eval.gate_profiles import STAND_READINESS_V1, get_profile
 from knockout.eval.checkpoint_eval import (
     default_eval_out_path,
     load_inference_agent,
@@ -13,7 +13,6 @@ from knockout.eval.checkpoint_eval import (
     shutdown_env,
     write_deterministic_eval_json,
 )
-from knockout.eval.gate_profiles import get_profile
 
 
 def main() -> int:
@@ -23,6 +22,7 @@ def main() -> int:
     parser.add_argument("--simulator", default="genesis")
     parser.add_argument("--num-envs", type=int, default=None)
     parser.add_argument("--motion-file", default=None)
+    parser.add_argument("--gate-profile", default=STAND_READINESS_V1.gate_version)
     args = parser.parse_args()
 
     out = args.out or default_eval_out_path(args.checkpoint)
@@ -46,8 +46,8 @@ def main() -> int:
         metadata={
             "checkpoint": str(args.checkpoint.resolve()),
             "simulator": args.simulator,
-            "gate_profile": GATE_PROFILE,
-            "tracking_offbaseline_gt_error_max": get_profile(GATE_PROFILE).tracking_offbaseline_gt_error_max,
+            "gate_profile": args.gate_profile,
+            "tracking_offbaseline_gt_error_max": get_profile(args.gate_profile).tracking_offbaseline_gt_error_max,
         },
     )
     print(f"wrote {out}")

@@ -1,5 +1,7 @@
 # Stand Short-Probe Follow-ups Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Close run `stand_short_probe_idle_loop_v1` with deterministic MimicEvaluator metrics + policy visual, fix the short-probe launcher epoch math, ship a TensorBoard training-quality gate, and align both post-run-analysis rule copies with verified ProtoMotions keys.

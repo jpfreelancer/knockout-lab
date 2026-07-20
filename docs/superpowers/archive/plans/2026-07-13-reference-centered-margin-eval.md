@@ -1,5 +1,7 @@
 # Reference-Centered Margin Eval Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the heading-yaw-strip margin kick with a reference-centered kick — perturb ±δ on body axes about the clip's own spawn pose — so the fairness invariant is geodesic-displacement-from-reference (equal for ±δ) and the clean baseline (δ=0) reproduces the deterministic-eval gt_error, then recalibrate, re-run report-only margin on `idle_loop_v2`, and stop for a human read.

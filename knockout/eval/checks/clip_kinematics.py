@@ -90,6 +90,87 @@ def reference_contacts_present(reference_contacts: torch.Tensor | None) -> Check
     )
 
 
+def _foot_group_contact(reference_contacts: torch.Tensor, indices: list[int]) -> torch.Tensor:
+    """[T] bool — True if any body in the group is labeled in contact."""
+    if not indices:
+        return torch.zeros(reference_contacts.shape[0], dtype=torch.bool)
+    return (reference_contacts[:, indices] > 0.5).any(dim=-1)
+
+
+def reference_contacts_nonempty_stance(
+    reference_contacts: torch.Tensor | None,
+    left_foot_indices: list[int],
+    right_foot_indices: list[int],
+) -> CheckResult:
+    """At least one frame has a planted left or right foot group."""
+    if reference_contacts is None:
+        return CheckResult(
+            name="reference_contacts_nonempty_stance",
+            passed=False,
+            backend="none",
+            evidence={"reason": "reference_contacts is None"},
+            threshold={},
+        )
+    left = _foot_group_contact(reference_contacts, left_foot_indices)
+    right = _foot_group_contact(reference_contacts, right_foot_indices)
+    any_planted = bool((left | right).any())
+    return CheckResult(
+        name="reference_contacts_nonempty_stance",
+        passed=any_planted,
+        backend="none",
+        evidence={
+            "frames_with_left": int(left.sum().item()),
+            "frames_with_right": int(right.sum().item()),
+            "num_frames": int(reference_contacts.shape[0]),
+        },
+        threshold={},
+    )
+
+
+def reference_contacts_feet_alternate(
+    reference_contacts: torch.Tensor | None,
+    left_foot_indices: list[int],
+    right_foot_indices: list[int],
+    *,
+    min_switches: int = 2,
+) -> CheckResult:
+    """Count exclusive-stance switches (L-only ↔ R-only). Double-support-only fails."""
+    if reference_contacts is None:
+        return CheckResult(
+            name="reference_contacts_feet_alternate",
+            passed=False,
+            backend="none",
+            evidence={"reason": "reference_contacts is None"},
+            threshold={"min_switches": min_switches},
+        )
+    left = _foot_group_contact(reference_contacts, left_foot_indices)
+    right = _foot_group_contact(reference_contacts, right_foot_indices)
+    exclusive = torch.where(
+        left & ~right,
+        torch.tensor(1, device=reference_contacts.device),
+        torch.where(
+            right & ~left,
+            torch.tensor(2, device=reference_contacts.device),
+            torch.tensor(0, device=reference_contacts.device),
+        ),
+    )
+    labeled = exclusive[exclusive > 0]
+    switches = 0
+    if labeled.numel() >= 2:
+        switches = int((labeled[1:] != labeled[:-1]).sum().item())
+    return CheckResult(
+        name="reference_contacts_feet_alternate",
+        passed=switches >= min_switches,
+        backend="none",
+        evidence={
+            "stance_switches": switches,
+            "exclusive_left_frames": int((exclusive == 1).sum().item()),
+            "exclusive_right_frames": int((exclusive == 2).sum().item()),
+        },
+        threshold={"min_switches": min_switches},
+    )
+
+
 def bone_length_invariant(
     rigid_body_pos: torch.Tensor, parent_indices: list[int], tol: float = 0.02
 ) -> CheckResult:

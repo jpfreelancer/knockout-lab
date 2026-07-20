@@ -1,5 +1,7 @@
 # SOMA-Stack Spike: Findings & GO/NO-GO
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 **Date:** 2026-07-09
 **Spec:** `docs/superpowers/specs/2026-07-07-soma-stack-spike-design.md`
 **Plan:** `docs/superpowers/plans/2026-07-09-soma-stack-spike-execution-plan.md`

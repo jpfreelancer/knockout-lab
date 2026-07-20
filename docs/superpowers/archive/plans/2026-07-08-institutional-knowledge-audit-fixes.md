@@ -1,5 +1,7 @@
 # Institutional knowledge audit — remaining doc fixes Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Close out `docs/superpowers/specs/2026-07-08-institutional-knowledge-audit.md`'s "Task 10" (doc-correction) obligation completely — fix the four residual gaps verified against the live repo, then reconcile the parent plan's stale checkboxes with the work that actually exists.

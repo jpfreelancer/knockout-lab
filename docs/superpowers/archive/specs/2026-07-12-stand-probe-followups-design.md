@@ -1,5 +1,7 @@
 # Stand Short-Probe Follow-ups — Design
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-12. Closes the four blocking follow-ups on
 `docs/run-ledger.md` for run `stand_short_probe_idle_loop_v1`, then Phase B
 tooling. Companion to `2026-07-12-post-training-quality-gate-design.md` (OQs

@@ -1,5 +1,7 @@
 # Stand Probe Margin Eval Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a Genesis margin probe that reports clean vs root-orientation-kick tracking on `stand_short_probe_idle_loop_v2/last.ckpt` (report-only), then stop for a human read — no train fallback, EV-gate change, or second clip in this plan.

@@ -1,5 +1,7 @@
 # Margin Roll Asymmetry Investigation
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-12. Investigation only — **not** a training-run ledger row. Follows the ambiguous directional read on `stand_short_probe_idle_loop_v2` margin eval (`docs/superpowers/specs/2026-07-12-stand-probe-margin-eval-design.md`).
 
 Artifacts: `runs/eval/stand_short_probe_idle_loop_v2/margin/asymmetry_probe/` (probe CLI: `tools/eval/investigate_margin_asymmetry.py`).

@@ -1,5 +1,7 @@
 # Stand Probe Margin Eval — Design
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-12. Next step after post-run analysis of
 `stand_short_probe_idle_loop_v2` (`docs/run-ledger.md`). Investigation /
 eval-tooling design — **not** a training-run ledger row unless the train

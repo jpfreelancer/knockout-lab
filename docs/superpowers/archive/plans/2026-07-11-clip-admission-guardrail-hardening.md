@@ -1,5 +1,7 @@
 # Clip-Admission Guardrail Hardening Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Close every silent identity/coverage defect found in the 2026-07-11 clip-admission guardrail audit so a green (or red) gate verdict always measures the requested clip, frame-by-frame, on the tensors the pipeline actually consumes.

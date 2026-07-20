@@ -1,5 +1,7 @@
 # Stand Short Probe idle_hands_on_back v1 Implementation Plan
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Launch plain-Mimic stand short probe `stand_short_probe_idle_hands_on_back_v1` on the upright admitted clip (`idle_hands_on_back_start_001__A268_M`), then run the post-training gate ladder (training-quality → det eval → visual → reference-centered margin) and close with a ledger row comparing margin basin to v2 obese_idle.

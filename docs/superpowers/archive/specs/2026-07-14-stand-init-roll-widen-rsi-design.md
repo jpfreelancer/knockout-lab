@@ -1,5 +1,7 @@
 # Stand init-orientation RSI — roll-widen retrain (design)
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-14
 Status: design draft (pending user review → implementation plan)
 Builds on: `stand_short_probe_idle_hands_on_back_rsi_v1` (orientation RSI, PARTIAL PASS).

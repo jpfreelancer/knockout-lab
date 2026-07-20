@@ -8,6 +8,7 @@ from pathlib import Path
 
 import torch
 
+from knockout.eval.gate_profiles import STAND_READINESS_V1
 from knockout.eval.checkpoint_eval import (
     load_inference_agent,
     record_mean_action_poses,
@@ -28,6 +29,7 @@ def main() -> int:
     parser.add_argument("--max-steps", type=int, default=None)
     parser.add_argument("--simulator", default="genesis")
     parser.add_argument("--motion-file", default=None)
+    parser.add_argument("--gate-profile", default=STAND_READINESS_V1.gate_version)
     args = parser.parse_args()
 
     run_id = args.checkpoint.resolve().parent.name
@@ -39,7 +41,10 @@ def main() -> int:
     motion_file = args.motion_file or configs["motion_lib"].motion_file
 
     session = GenesisEvalSession(
-        motion_file=motion_file, device="cuda", motion_id=0,
+        motion_file=motion_file,
+        device="cuda",
+        motion_id=0,
+        gate_version=args.gate_profile,
     )
     session.setup()
     try:

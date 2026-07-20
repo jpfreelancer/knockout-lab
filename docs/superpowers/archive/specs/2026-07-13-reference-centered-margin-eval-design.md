@@ -1,5 +1,7 @@
 # Reference-centered margin eval — design
 
+> **Archived (2026-07-16).** Superseded work — see `docs/run-ledger.md` and active docs in `docs/superpowers/README.md`.
+
 Date: 2026-07-13
 Status: design locked (separate from, and sequenced before, any training-distribution spec)
 Supersedes: the heading-yaw-strip kick mode (`KICK_FRAME = "heading_yaw_strip"`) in
