@@ -23,13 +23,16 @@ ceiling truncated it, short of the **0.45 m** gate. This is neither of the plan'
 ("cliff to <0.45 → claim exit" or "flat through 5,000 → budget exonerated, STOP").
 
 > The un-reached-vs-un-reachable fork is **settled** (budget; the clip is followable). The open question is
-> now narrower and about **how to buy the next run**: is the residual 0.66 → 0.45 gap closed by **more of the
-> same budget** (H1 extended), by **removing the early-training suppression** that burns ~half the budget on a
-> survival plateau (H3, the only remaining recipe-deviation lever — along-clip RSI is already verbatim), or is
-> ~0.45–0.5 a **clip-specific floor** that needs a cleaner/slower walk segment (H2-residual)? And how do we
-> commit that run without an open-ended "one more run" compute sink?
+> now narrower and about **how to buy the next run more cheaply** — R1 burned ~2,400 epochs stuck at the
+> survival optimum before the tracking basin formed. Close the residual 0.66 → 0.45 gap by: **more of the same
+> budget** (H1 extended); **attacking the survival optimum's structure directly** so the plateau never forms —
+> an **early-termination backstop on reference deviation** (the DeepMimic "ET" that Stand's recipe had and
+> BeyondMimic dropped) or a **behavior-cloning / transfer warm-start** that places the policy near the tracking
+> basin at init; **removing the early-training suppression** via a DR/push warm-up (H3); or accepting ~0.45–0.5
+> as a **clip-specific floor** (H2-residual). Along-clip RSI is already verbatim, so it is not itself a lever.
+> And how do we commit that run without an open-ended "one more run" compute sink?
 
-**No single lead recommendation** (founder's call at plan time). Three proposals, confidence-ranked by
+**No single lead recommendation** (founder's call at plan time). Five proposals, confidence-ranked by
 mechanism strength per `post-run-analysis.md` §4, are laid out in §6. A new pre-committed tripwire (§7) bounds
 whichever run fires.
 
@@ -95,12 +98,16 @@ All values read directly from run artifacts in the 2026-07-20 post-run analysis:
 | ID | Hypothesis | 2026-07-17 status | **R1 verdict** |
 |---|---|---|---|
 | **H1** | Basin **un-reached** — budget below what BeyondMimic needs to climb past the trivial upright optimum. | favored | **CONFIRMED as the correct axis.** 10× budget produced a 73% descent with a late tracking cliff (~ep 2700). Gap remains only because 5,000 epochs truncated a still-descending curve. |
-| **H2** | Basin **un-reachable** — `soma23` cannot follow the clip / corrupt contact labels. | de-risk before compute | **REFUTED.** R1's closed-loop descent + valid contacts. A **residual** clip-ceiling variant (~0.45–0.5 floor) survives only as the §6-③ exploratory pivot. |
-| **H3** | Basin **suppressed** — DR/push inflate the upright-brace return early, before the gait basin forms. | exploratory pivot | **LIVE SECONDARY.** The ~2,400-epoch plateau (ep 300–2700) burned ~half the budget at the survival optimum *despite* verbatim along-clip RSI — consistent with DR/push suppression. This is the mechanism behind §6-②. |
+| **H2** | Basin **un-reachable** — `soma23` cannot follow the clip / corrupt contact labels. | de-risk before compute | **REFUTED.** R1's closed-loop descent + valid contacts. A **residual** clip-ceiling variant (~0.45–0.5 floor) survives only as the §6-⑤ exploratory pivot. |
+| **H3** | Basin **suppressed** — DR/push inflate the upright-brace return early, before the gait basin forms. | exploratory pivot | **LIVE SECONDARY.** The ~2,400-epoch plateau (ep 300–2700) burned ~half the budget at the survival optimum *despite* verbatim along-clip RSI — consistent with DR/push suppression. This is the mechanism behind §6-④. |
 
 **Net:** the failure layer is confirmed **budget/optimizer (H1)**, with **init/perturbation (H3)** as the live
 efficiency lever and a **clip-residual (H2′)** as the exploratory backstop. The reward layer remains untouched
-and out of bounds (CLAUDE.md).
+and out of bounds (CLAUDE.md). R1's plateau also exposes a **structural lever independent of H1/H3**: the
+survival optimum exists at all only because BeyondMimic has **no reference-deviation termination** (unlike
+Stand, whose tracking-error termination forced its cliff at ~ep 200) — §6-② proposes restoring that
+early-termination backstop, and §6-③ a warm-start that side-steps the optimum entirely. Both are
+termination/init-layer changes, **not** reward edits.
 
 ---
 
@@ -140,7 +147,7 @@ This is in-scope work for the implementation plan and is a hard prerequisite:
 
 ---
 
-## §6 — Next-run proposals (three, confidence-ranked; no single lead)
+## §6 — Next-run proposals (five, confidence-ranked; no single lead)
 
 Confidence tracks **mechanism strength**, never reference-similarity, and is **not** a recommendation to fire
 (founder chooses). **Pre-proposal exploitable-optimum characterization** (hard gate, `post-run-analysis.md` §4):
@@ -162,12 +169,50 @@ out-returns a partially-formed gait until enough tracking gradient accumulates. 
 - **Move / stay stable:** `gt_error` continues below 0.66 toward 0.45; EV, σ, KL stay in R1's healthy bands.
 - **Success criterion:** recorded **deterministic** `eval/gt_error/mean < 0.45` **and** visual walk with no
   foot-skate.
-- **Risk / false-green:** could asymptote at 0.45–0.5 → then the residual is a clip ceiling (pivot to ③); an
+- **Risk / false-green:** could asymptote at 0.45–0.5 → then the residual is a clip ceiling (pivot to ⑤); an
   open-ended budget is the compute-sink risk §7's tripwire exists to bound. The in-training metric is
   deterministic-equivalent but the explicit deterministic + margin gates (per §5) must still run — a green
   in-training scalar does not certify the deployable policy.
 
-### ② MEDIUM — DR/push warm-up curriculum (recipe deviation — requires founder approval)
+### ② HIGH mechanism (approval-gated) — Early-termination backstop on reference deviation
+- **Change (one variable):** add a reference-deviation early termination to the BeyondMimic env — terminate the
+  episode when tracking error exceeds a threshold (e.g. `relative_body_pos` or `max_joint_error` past a band),
+  alongside the existing `anchor_height` fall. The threshold is **derived from the clip's reachable band**
+  (e.g. D1's 0.428 relative floor), not hand-tuned for performance.
+- **Mechanism:** directly removes the *"farm episode length with an upright brace"* element of the characterized
+  optimum — an off-track brace terminates early, so return can only be accumulated by tracking. This is the
+  DeepMimic **RSI + ET** recipe, and precisely the termination Stand's plain-Mimic recipe **had** (it forced the
+  tracking cliff at ~ep 200) and that BeyondMimic dropped. Strongest mechanism for the plateau: it eliminates
+  the plateau's *cause* rather than outlasting it (①) or reducing its depth (④).
+- **Layer note:** this is a **termination / MDP-structure change, NOT reward hand-tuning** — `post-run-analysis.md`
+  §4 classes it as a distinct, higher-leverage layer; the BeyondMimic reward set stays verbatim. It **is** a
+  deviation from BeyondMimic-verbatim and must be surfaced/approved (CLAUDE.md).
+- **Move / stay stable:** plateau collapses (Stand-like break-out within a few hundred epochs); EV/σ/KL stay in
+  R1's healthy bands; final `gt_error < 0.45` at a fraction of R1's budget.
+- **Success criterion:** tracking cliff before ~ep 500 **and** recorded deterministic `gt_error < 0.45` **and**
+  visual walk, no foot-skate.
+- **Risk / false-green:** a **too-tight** threshold over-terminates — no episode survives long enough to learn
+  (the mirror failure); the threshold must be derived from the reachable band and validated on a short probe
+  first. Confidence is high on *mechanism* but gated on approval + threshold calibration.
+
+### ③ MEDIUM — Behavior-cloning / transfer warm-start
+- **Change (one hypothesis, coupled):** initialize the policy near the tracking basin *before* PPO — either
+  (a) supervised behavior-cloning on the reference actions for a few epochs then RL-finetune, or (b) warm-start
+  from the trained Stand policy (shared upright prior). BC targets are already available: the open-loop BM-PD
+  action inverse in `knockout/eval/reachability.py::bm_action_from_dof_targets`.
+- **Mechanism:** places the policy's initial parameters inside/near the tracking basin so PPO does not have to
+  *discover* it by exploration from the survival optimum — the plateau is **skipped**, not escaped. Moves the
+  "starts at the degenerate optimum" premise of the characterization.
+- **Move / stay stable:** no ~2,700-epoch plateau (tracking present from the first eval points); reward,
+  termination, RSI, and DR all verbatim.
+- **Success criterion:** `gt_error` descending from early epochs (no plateau) **and** recorded deterministic
+  `gt_error < 0.45`.
+- **Risk / false-green:** open-loop PD BC targets are imperfect (D1 showed open-loop diverges), so BC only
+  **seeds** — a distribution-shift / distillation gap can regress the policy on RL handoff (student worse than
+  the seed). Adds a pretraining stage outside the pure-PPO reference (a pipeline change, though not a reward
+  change).
+
+### ④ MEDIUM — DR/push warm-up curriculum (recipe deviation — requires founder approval)
 - **Change (one hypothesis, coupled):** ramp the BeyondMimic domain-randomization + push load from
   reduced/zero at training start to full by a set epoch, leaving reward, RSI (`init_start_prob=0.2`), net, and
   LR verbatim. This is the 2026-07-17 **H3 / plan R2** deviation.
@@ -183,7 +228,7 @@ out-returns a partially-formed gait until enough tracking gradient accumulates. 
   reference-derived-knob-rotation failure `post-run-analysis.md` §4 warns against. Confidence is Medium, not
   High, because it trades a proven-verbatim path for an unproven schedule to save compute.
 
-### ③ LOW / exploratory — Re-curate / segment the walk clip (MACRO pivot if ①/② stall)
+### ⑤ LOW / exploratory — Re-curate / segment the walk clip (MACRO pivot if ①–④ stall)
 - **Change:** admit a cleaner or slower single-walk segment (shorter cycle, lower peak velocity) via the
   existing clip-admission path; restart M1 on it.
 - **Mechanism:** even open-loop D1's relative floor was **0.428** — razor-thin under the 0.45 bar — hinting the
@@ -204,10 +249,16 @@ Whichever proposal fires is a **new single-variable run** with its stop rule dec
 - **Budget run (①):** STOP at the chosen ceiling (≤10,000 epochs). Declare success = recorded deterministic
   `gt_error < 0.45` + visual walk. Declare failure = **flattened slope** (Δ`gt_error/mean` over the last
   10 eval points < 5% of its value) sustained before the ceiling **or** ceiling reached at ≥0.45 → **STOP,
-  do not extend budget again** → the residual is not budget → pivot to ② (with approval) or ③.
-- **Curriculum run (②):** requires prior founder approval of the recipe deviation. Same success bar. Failure =
+  do not extend budget again** → the residual is not budget → pivot to ②/③ (with approval) or ⑤.
+- **Early-termination run (②):** requires prior approval of the deviation, and a **short calibration probe**
+  confirming the threshold does not over-terminate. Success = tracking cliff before ~ep 500 + deterministic
+  `gt_error < 0.45`. Failure = over-termination (episodes die before learning) **or** no cliff at the calibrated
+  budget → STOP; recalibrate the threshold **once**, else revert to verbatim and pivot to ⑤.
+- **Warm-start run (③):** Success = no plateau + deterministic `gt_error < 0.45`. Failure = RL handoff regresses
+  below the BC seed (distillation gap) → STOP, revert to verbatim.
+- **Curriculum run (④):** requires prior founder approval of the recipe deviation. Same success bar. Failure =
   no earlier break-out than R1 **or** final margin worse than R1 → STOP, deviation not justified → revert to
-  verbatim, pivot to ③.
+  verbatim, pivot to ⑤.
 - **No "one more run" at any scale** without a written verdict against these criteria first. The old tripwire's
   flat-metric premise is retired; this one is defined against slope and a hard epoch ceiling.
 
@@ -218,13 +269,14 @@ Whichever proposal fires is a **new single-variable run** with its stop rule dec
 **In scope (→ implementation plan):**
 - §5 R1 gate-completion (deterministic eval, training-quality, margin, visual verdict) + R1 PARTIAL ledger row.
 - This diagnosis write-up as the recorded post-run analysis (not a ledger row).
-- The three §6 proposals as the decision surface + the §7 tripwire.
+- The five §6 proposals as the decision surface + the §7 tripwire.
 
 **Out of scope (do not do here):**
 - **Choosing which proposal fires** — that is the founder's call, made against §6/§7 at plan time.
 - **Any reward coef / shape edit** — BeyondMimic tracking set is verbatim and out of bounds (CLAUDE.md); a flat
-  or plateaued metric is never a reason to touch it.
-- Firing ② without explicit approval of the recipe deviation.
+  or plateaued metric is never a reason to touch it. (The §6-② early-termination and §6-③ warm-start levers are
+  **termination / init-layer** changes, explicitly not reward edits.)
+- Firing ② or ④ without explicit approval of the recipe deviation.
 - M2 (walk+run+turn repertoire), combat stages, and phase-sampled gait-margin harness work.
 - Widening `reset_noise` / margin curriculum (a later single-variable run only if tracking already passes).
 
@@ -233,5 +285,5 @@ Whichever proposal fires is a **new single-variable run** with its stop rule dec
 ## Next step after approval
 
 Invoke **writing-plans** → `docs/superpowers/plans/2026-07-20-locomotion-walk-m1-r1-gates-and-next-run.md`:
-§5 gate-completion + ledger (unconditional prerequisite) → founder selects ①/②/③ against §6/§7 → the selected
+§5 gate-completion + ledger (unconditional prerequisite) → founder selects ①–⑤ against §6/§7 → the selected
 single-variable run with its pre-committed tripwire → post-training gates + ledger row.
