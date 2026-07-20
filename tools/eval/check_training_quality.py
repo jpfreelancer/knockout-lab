@@ -5,8 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from configs.experiment.mimic_stand import GATE_PROFILE
-from knockout.eval.gate_profiles import get_profile
+from knockout.eval.gate_profiles import STAND_READINESS_V1, get_profile
 from knockout.eval.training_quality import (
     evaluate_training_quality,
     write_training_quality_result,
@@ -18,7 +17,7 @@ def main() -> int:
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--deterministic-eval", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None)
-    parser.add_argument("--gate-profile", default=GATE_PROFILE)
+    parser.add_argument("--gate-profile", default=STAND_READINESS_V1.gate_version)
     parser.add_argument(
         "--hard",
         action="store_true",

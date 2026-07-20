@@ -25,3 +25,26 @@ def test_profile_declares_required_thresholds():
                   "tracking_offbaseline_gt_error_max", "action_std_drift_max",
                   "kl_max_per_dim"):
         assert hasattr(p, field)
+
+
+def test_locomotion_profile_registered():
+    from knockout.eval.gate_profiles import LOCOMOTION_READINESS_V1
+    assert get_profile("locomotion_readiness_v1") is LOCOMOTION_READINESS_V1
+
+
+def test_locomotion_profile_frozen():
+    from knockout.eval.gate_profiles import LOCOMOTION_READINESS_V1
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        LOCOMOTION_READINESS_V1.explained_variance_min = 1.0
+
+
+def test_locomotion_profile_inherits_stand_thresholds():
+    from knockout.eval.gate_profiles import LOCOMOTION_READINESS_V1, STAND_READINESS_V1
+    assert LOCOMOTION_READINESS_V1.gate_version == "locomotion_readiness_v1"
+    assert LOCOMOTION_READINESS_V1.explained_variance_min == STAND_READINESS_V1.explained_variance_min
+    assert (
+        LOCOMOTION_READINESS_V1.tracking_offbaseline_gt_error_max
+        == STAND_READINESS_V1.tracking_offbaseline_gt_error_max
+    )
+    assert LOCOMOTION_READINESS_V1.action_std_drift_max == STAND_READINESS_V1.action_std_drift_max
+    assert LOCOMOTION_READINESS_V1.kl_max_per_dim == STAND_READINESS_V1.kl_max_per_dim

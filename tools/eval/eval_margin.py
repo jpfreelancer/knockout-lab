@@ -5,9 +5,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from configs.experiment.mimic_stand import GATE_PROFILE
+from knockout.eval.gate_profiles import STAND_READINESS_V1, get_profile
 from knockout.eval.checkpoint_eval import load_inference_agent, shutdown_env
-from knockout.eval.gate_profiles import get_profile
 from knockout.eval.margin_eval import (
     DEFAULT_MARGIN_CHECKPOINT,
     KICK_FRAME,
@@ -33,6 +32,7 @@ def main() -> int:
     )
     parser.add_argument("--render-worst", action="store_true")
     parser.add_argument("--max-steps", type=int, default=None)
+    parser.add_argument("--gate-profile", default=STAND_READINESS_V1.gate_version)
     args = parser.parse_args()
 
     out_dir = args.out_dir or default_margin_out_dir(args.checkpoint)
@@ -57,8 +57,8 @@ def main() -> int:
             out_dir / "margin_report.json",
             checkpoint=str(args.checkpoint.resolve()),
             simulator=args.simulator,
-            gate_profile=GATE_PROFILE,
-            compare_to_gt_error_m=get_profile(GATE_PROFILE).tracking_offbaseline_gt_error_max,
+            gate_profile=args.gate_profile,
+            compare_to_gt_error_m=get_profile(args.gate_profile).tracking_offbaseline_gt_error_max,
             clean=clean,
             conditions=conditions,
             worst_condition=worst,

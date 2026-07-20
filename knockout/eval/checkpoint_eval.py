@@ -94,6 +94,10 @@ def load_inference_agent(
     from protomotions.utils.hydra_replacement import get_class
 
     assert_simulator_is_genesis(simulator)
+    if simulator == "genesis":
+        from knockout.protomotions_ext.genesis_runtime import ensure_genesis_integration
+
+        ensure_genesis_integration()
     paths = resolve_inference_paths(checkpoint)
     resolved = torch.load(
         paths.resolved_configs_inference, map_location="cpu", weights_only=False

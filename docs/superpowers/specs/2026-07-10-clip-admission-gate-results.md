@@ -153,7 +153,7 @@ Motion 1 passes (0.013 m/frame, a slow-moving clip). All others fail. The extrem
 
 ## Phase 4 — SOMA Uniform re-validation reveals a harness bug, not a corpus confound (2026-07-11)
 
-**Trigger:** SOMA Uniform BVH became locally available (`/home/annguyen/src/bones-seed/soma_uniform/bvh/`, 142,220 files). Plan: `docs/superpowers/plans/2026-07-11-soma-uniform-clip-admission-revalidation.md`.
+**Trigger:** SOMA Uniform BVH became locally available (`/home/annguyen/src/bones-seed/soma_uniform/bvh/`, 142,220 files). Plan: `docs/superpowers/archive/plans/2026-07-11-soma-uniform-clip-admission-revalidation.md`.
 
 ### Corpus-note correction: the shipped mini `.pt` was already SOMA Uniform
 
@@ -258,7 +258,7 @@ Motion 1 — the one clip with a real defect (crossed limbs, confirmed independe
 
 ## Phase 6 — Guardrail hardening (2026-07-11)
 
-**Plan:** `docs/superpowers/plans/2026-07-11-clip-admission-guardrail-hardening.md`
+**Plan:** `docs/superpowers/archive/plans/2026-07-11-clip-admission-guardrail-hardening.md`
 **Runs:** `runs/eval/guardrail_hardening_rescan/clip_admission_20260711-213327/` … `…213450/`
 **No run-ledger row** — eval/guardrail work only.
 
